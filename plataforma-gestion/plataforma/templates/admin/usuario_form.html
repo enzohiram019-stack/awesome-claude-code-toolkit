@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block encabezado %}<h1>{{ 'Editar usuario' if usuario else 'Nuevo usuario' }}</h1>{% endblock %}
+{% block contenido %}
+<form method="post">
+  <div class="tarjeta">
+    <h2 style="margin-top:0;font-size:16px">Datos de la cuenta</h2>
+    <div class="fila-campos">
+      <div class="campo">
+        <label>Nombre / Empresa</label>
+        <input type="text" name="nombre" value="{{ usuario.nombre if usuario else '' }}" required>
+      </div>
+      <div class="campo">
+        <label>Correo electrónico</label>
+        <input type="email" name="email" value="{{ usuario.email if usuario else '' }}" required>
+      </div>
+      <div class="campo">
+        <label>Contraseña {{ '(dejar vacío para no cambiar)' if usuario else '' }}</label>
+        <input type="password" name="password" {{ '' if usuario else 'required' }}>
+      </div>
+    </div>
+    <div class="fila-campos">
+      <div class="campo">
+        <label>Rol</label>
+        <select name="rol">
+          <option value="cliente" {% if not usuario or usuario.rol == 'cliente' %}selected{% endif %}>Cliente</option>
+          <option value="admin" {% if usuario and usuario.rol == 'admin' %}selected{% endif %}>Administrador (acceso total)</option>
+        </select>
+      </div>
+      <div class="campo">
+        <label>Plan de pago</label>
+        <select name="plan_id">
+          <option value="">— Sin plan —</option>
+          {% for p in planes %}
+          <option value="{{ p.id }}" {% if usuario and usuario.plan_id == p.id %}selected{% endif %}>
+            {{ p.nombre }} ({{ fmt_gs(p.precio_mensual) }}/mes)
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="campo">
+        <label>Estado</label>
+        <label style="font-weight:400"><input type="checkbox" name="activo" {% if not usuario or usuario.activo %}checked{% endif %}> Cuenta activa</label>
+      </div>
+    </div>
+  </div>
+
+  <div class="tarjeta">
+    <h2 style="margin-top:0;font-size:16px">Excepciones por módulo</h2>
+    <p style="color:var(--texto-2);font-size:13px">Por defecto el acceso lo define el plan. Acá podés conceder un módulo extra o revocar uno incluido, solo para este usuario.</p>
+    {% for categoria in arbol %}
+    <h3 style="font-size:14px;margin:16px 0 8px">{{ categoria.icono }} {{ categoria.nombre }}</h3>
+    <div class="fila-campos">
+      {% for m in categoria.modulos %}
+      <div class="campo">
+        <label>{{ m.nombre }}</label>
+        <select name="mod__{{ m.id }}">
+          {% set exc = excepciones.get(m.id) %}
+          <option value="heredar" {% if exc is none %}selected{% endif %}>Según plan</option>
+          <option value="conceder" {% if exc == 1 %}selected{% endif %}>Habilitar siempre</option>
+          <option value="revocar" {% if exc == 0 %}selected{% endif %}>Deshabilitar siempre</option>
+        </select>
+      </div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+
+  <button class="boton" type="submit">Guardar</button>
+  <a class="boton secundario" href="{{ url_for('admin.usuarios') }}">Cancelar</a>
+</form>
+{% endblock %}

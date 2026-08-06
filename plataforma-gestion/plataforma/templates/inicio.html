@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block encabezado %}<h1>Inicio</h1>{% endblock %}
+{% block contenido %}
+<p style="color:var(--texto-2)">Estos son los módulos de tu plataforma. Los marcados con 🔒 no están incluidos en tu plan actual.</p>
+{% for categoria in arbol_modulos %}
+<h2 style="font-size:16px;margin:24px 0 12px">{{ categoria.icono }} {{ categoria.nombre }}</h2>
+<div class="grilla">
+  {% for m in categoria.modulos %}
+    {% if m.id in modulos_permitidos %}
+    <a class="tarjeta mod-tarjeta" href="{{ url_for(m.endpoint) }}">
+      <div class="icono">{{ m.icono }}</div>
+      <h3>{{ m.nombre }}</h3>
+      <p>{{ m.descripcion }}</p>
+    </a>
+    {% else %}
+    <div class="tarjeta mod-tarjeta bloqueada" title="No incluido en tu plan">
+      <div class="icono">🔒</div>
+      <h3>{{ m.nombre }}</h3>
+      <p>{{ m.descripcion }}</p>
+      <p style="margin-top:8px;font-weight:600">Mejorá tu plan para habilitarlo.</p>
+    </div>
+    {% endif %}
+  {% endfor %}
+</div>
+{% endfor %}
+{% endblock %}

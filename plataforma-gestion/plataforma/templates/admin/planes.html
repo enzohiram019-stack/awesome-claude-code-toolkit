@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block encabezado %}<h1>Planes de pago</h1>{% endblock %}
+{% block contenido %}
+<form method="post">
+  <div class="tarjeta">
+    <p style="color:var(--texto-2);font-size:13px;margin-top:0">Definí qué módulos incluye cada plan y su precio mensual. Los cambios aplican de inmediato a todos los usuarios del plan.</p>
+    <div class="tabla-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>Módulo</th>
+          {% for p in planes %}<th style="text-align:center">{{ p.nombre }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td style="color:var(--texto-2)">Precio mensual (Gs.)</td>
+          {% for p in planes %}
+          <td><input type="number" name="precio__{{ p.id }}" value="{{ p.precio_mensual }}" min="0" style="min-width:110px"></td>
+          {% endfor %}
+        </tr>
+        {% for categoria in arbol %}
+        <tr><td colspan="{{ planes|length + 1 }}" style="font-weight:600">{{ categoria.icono }} {{ categoria.nombre }}</td></tr>
+          {% for m in categoria.modulos %}
+          <tr>
+            <td style="padding-left:24px">{{ m.nombre }}</td>
+            {% for p in planes %}
+            <td style="text-align:center">
+              <input type="checkbox" name="plan__{{ p.id }}__{{ m.id }}" {% if (p.id, m.id) in incluidos %}checked{% endif %}>
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+  <button class="boton" type="submit">Guardar cambios</button>
+</form>
+{% endblock %}
