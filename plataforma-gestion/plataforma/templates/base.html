@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Plataforma de Gestión{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='estilo.css') }}">
+</head>
+<body>
+{% if usuario %}
+<div class="layout">
+  <aside class="sidebar">
+    <div class="marca"><a href="{{ url_for('inicio') }}">◆ Plataforma</a></div>
+    <nav>
+      {% for categoria in arbol_modulos %}
+      <div class="nav-grupo">
+        <div class="nav-titulo">{{ categoria.icono }} {{ categoria.nombre }}</div>
+        {% for m in categoria.modulos %}
+          {% if m.id in modulos_permitidos %}
+          <a class="nav-item {% if request.endpoint and request.endpoint.startswith(m.endpoint.rsplit('.',1)[0]) %}activo{% endif %}"
+             href="{{ url_for(m.endpoint) }}">{{ m.icono }} {{ m.nombre }}</a>
+          {% else %}
+          <span class="nav-item bloqueado" title="No incluido en tu plan">🔒 {{ m.nombre }}</span>
+          {% endif %}
+        {% endfor %}
+      </div>
+      {% endfor %}
+      {% if usuario.rol == 'admin' %}
+      <div class="nav-grupo">
+        <div class="nav-titulo">⚙️ Administración</div>
+        <a class="nav-item" href="{{ url_for('admin.usuarios') }}">👥 Usuarios y permisos</a>
+        <a class="nav-item" href="{{ url_for('admin.planes') }}">💳 Planes</a>
+      </div>
+      {% endif %}
+    </nav>
+  </aside>
+  <div class="principal">
+    <header class="topbar">
+      <div>{% block encabezado %}{% endblock %}</div>
+      <div class="usuario-info">
+        <span>{{ usuario.nombre }}</span>
+        <span class="chip">{{ 'Administrador' if usuario.rol == 'admin' else (usuario.plan_nombre or 'Sin plan') }}</span>
+        <a class="boton secundario" href="{{ url_for('auth.logout') }}">Salir</a>
+      </div>
+    </header>
+    <main class="contenido">
+      {% with mensajes = get_flashed_messages() %}
+        {% for m in mensajes %}<div class="aviso">{{ m }}</div>{% endfor %}
+      {% endwith %}
+      {% block contenido %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% else %}
+  {% block contenido_publico %}{% endblock %}
+{% endif %}
+</body>
+</html>

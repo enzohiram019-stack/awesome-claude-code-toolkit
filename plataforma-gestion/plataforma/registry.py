@@ -1,0 +1,91 @@
+"""Registro de módulos: descubre automáticamente los paquetes bajo ``modulos/``.
+
+Contrato de un módulo (ver README, sección "Cómo crear un módulo nuevo"):
+
+* Vive en ``modulos/<categoria>/<nombre>/__init__.py``.
+* El paquete de categoría define ``CATEGORIA = {"nombre", "icono", "orden"}``.
+* El paquete del módulo define:
+    - ``MODULO``: dict con ``nombre``, ``descripcion``, ``icono`` y ``orden``.
+    - ``bp``: un ``flask.Blueprint`` con las vistas del módulo.
+
+El identificador del módulo (usado en planes y permisos) se deriva de la ruta:
+``<categoria>.<nombre>``, p. ej. ``finanzas.flujo_caja``.
+"""
+
+import importlib
+import pkgutil
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Modulo:
+    id: str
+    categoria: str
+    nombre: str
+    descripcion: str
+    icono: str
+    orden: int
+    endpoint: str  # endpoint de Flask para url_for()
+
+
+@dataclass
+class Categoria:
+    clave: str
+    nombre: str
+    icono: str
+    orden: int
+    modulos: list = field(default_factory=list)
+
+
+def descubrir_modulos(app):
+    """Importa cada módulo, registra su blueprint y arma el árbol de navegación."""
+    import modulos as paquete_raiz
+
+    categorias = {}
+    for cat_info in pkgutil.iter_modules(paquete_raiz.__path__):
+        if not cat_info.ispkg:
+            continue
+        cat_pkg = importlib.import_module(f"modulos.{cat_info.name}")
+        meta_cat = getattr(cat_pkg, "CATEGORIA", {})
+        categoria = Categoria(
+            clave=cat_info.name,
+            nombre=meta_cat.get("nombre", cat_info.name.title()),
+            icono=meta_cat.get("icono", "📁"),
+            orden=meta_cat.get("orden", 99),
+        )
+
+        for mod_info in pkgutil.iter_modules(cat_pkg.__path__):
+            if not mod_info.ispkg:
+                continue
+            mod_pkg = importlib.import_module(f"modulos.{cat_info.name}.{mod_info.name}")
+            meta = getattr(mod_pkg, "MODULO", None)
+            bp = getattr(mod_pkg, "bp", None)
+            if meta is None or bp is None:
+                app.logger.warning(
+                    "Módulo %s.%s ignorado: falta MODULO o bp", cat_info.name, mod_info.name)
+                continue
+
+            modulo_id = f"{cat_info.name}.{mod_info.name}"
+            app.register_blueprint(bp, url_prefix=f"/m/{cat_info.name}/{mod_info.name}")
+            categoria.modulos.append(Modulo(
+                id=modulo_id,
+                categoria=cat_info.name,
+                nombre=meta["nombre"],
+                descripcion=meta.get("descripcion", ""),
+                icono=meta.get("icono", "🔹"),
+                orden=meta.get("orden", 99),
+                endpoint=f"{bp.name}.index",
+            ))
+
+        if categoria.modulos:
+            categoria.modulos.sort(key=lambda m: m.orden)
+            categorias[cat_info.name] = categoria
+
+    arbol = sorted(categorias.values(), key=lambda c: c.orden)
+    indice = {m.id: m for c in arbol for m in c.modulos}
+    app.extensions["catalogo_modulos"] = {"arbol": arbol, "indice": indice}
+    return arbol
+
+
+def catalogo(app):
+    return app.extensions["catalogo_modulos"]

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block encabezado %}<h1>📦 Gestión de pedidos</h1>{% endblock %}
+{% block contenido %}
+<div class="tarjeta">
+  <h2 style="margin-top:0;font-size:16px">Nuevo pedido</h2>
+  <form method="post">
+    <div class="fila-campos">
+      <div class="campo"><label>Cliente</label><input type="text" name="cliente" required></div>
+      <div class="campo"><label>Fecha</label><input type="date" name="fecha" required></div>
+      <div class="campo"><label>Total (Gs.)</label><input type="number" name="total" min="0"></div>
+      <div class="campo"><label>Notas</label><input type="text" name="notas"></div>
+    </div>
+    <button class="boton" type="submit">Crear pedido</button>
+  </form>
+</div>
+
+<div class="tarjeta">
+  <h2 style="margin-top:0;font-size:16px">Pedidos</h2>
+  <div class="tabla-scroll">
+  <table>
+    <thead><tr><th>Cliente</th><th>Fecha</th><th class="num">Total</th><th>Notas</th><th>Estado</th><th></th></tr></thead>
+    <tbody>
+    {% for p in pedidos %}
+      <tr>
+        <td>{{ p.cliente }}</td>
+        <td>{{ p.fecha }}</td>
+        <td class="num">{{ fmt_gs(p.total) }}</td>
+        <td>{{ p.notas }}</td>
+        <td><span class="estado {{ p.estado }}">{{ etiquetas[p.estado] }}</span></td>
+        <td>
+          {% if p.estado != 'entregado' %}
+          <form method="post" action="{{ url_for('logistica_pedidos.avanzar', pedido_id=p.id) }}">
+            <button class="boton secundario" style="padding:3px 10px;font-size:12px">
+              → {{ etiquetas[estados[estados.index(p.estado) + 1]] }}
+            </button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" style="color:var(--texto-2)">Sin pedidos cargados.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

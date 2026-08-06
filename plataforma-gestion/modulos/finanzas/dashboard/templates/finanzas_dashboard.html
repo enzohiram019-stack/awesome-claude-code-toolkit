@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block encabezado %}<h1>📊 Dashboard financiero</h1>{% endblock %}
+{% block contenido %}
+<div class="grilla-tiles">
+  <div class="tarjeta tile">
+    <div class="etiqueta">Saldo acumulado</div>
+    {% set saldo = tot.ingresos - tot.egresos %}
+    <div class="valor {{ 'positivo' if saldo >= 0 else 'negativo' }}">{{ fmt_gs(saldo) }}</div>
+    <div class="detalle">Ingresos menos egresos históricos</div>
+  </div>
+  <div class="tarjeta tile">
+    <div class="etiqueta">Ingresos del mes</div>
+    <div class="valor">{{ fmt_gs(mes.ingresos) }}</div>
+  </div>
+  <div class="tarjeta tile">
+    <div class="etiqueta">Egresos del mes</div>
+    <div class="valor">{{ fmt_gs(mes.egresos) }}</div>
+  </div>
+  <div class="tarjeta tile">
+    <div class="etiqueta">Presupuesto ejecutado</div>
+    {% if presupuesto.p > 0 %}
+    <div class="valor">{{ ((presupuesto.e / presupuesto.p) * 100) | round(1) }}%</div>
+    <div class="detalle">{{ fmt_gs(presupuesto.e) }} de {{ fmt_gs(presupuesto.p) }}</div>
+    {% else %}
+    <div class="valor">—</div>
+    <div class="detalle">Sin presupuesto cargado</div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="tarjeta">
+  <h2 style="margin-top:0;font-size:16px">Últimos movimientos</h2>
+  {% if ultimos %}
+  <div class="tabla-scroll">
+  <table>
+    <thead><tr><th>Fecha</th><th>Tipo</th><th>Categoría</th><th>Descripción</th><th class="num">Monto</th></tr></thead>
+    <tbody>
+    {% for m in ultimos %}
+      <tr>
+        <td>{{ m.fecha }}</td>
+        <td>{{ 'Ingreso' if m.tipo == 'ingreso' else 'Egreso' }}</td>
+        <td>{{ m.categoria }}</td>
+        <td>{{ m.descripcion }}</td>
+        <td class="num {{ 'positivo' if m.tipo == 'ingreso' else 'negativo' }}">
+          {{ '+' if m.tipo == 'ingreso' else '−' }} {{ fmt_gs(m.monto) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p style="color:var(--texto-2)">Todavía no hay movimientos. Cargalos desde el módulo de Flujo de caja.</p>
+  {% endif %}
+</div>
+{% endblock %}
