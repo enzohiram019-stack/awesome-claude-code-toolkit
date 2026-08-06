@@ -83,7 +83,9 @@ def descubrir_modulos(app):
 
     arbol = sorted(categorias.values(), key=lambda c: c.orden)
     indice = {m.id: m for c in arbol for m in c.modulos}
-    app.extensions["catalogo_modulos"] = {"arbol": arbol, "indice": indice}
+    por_blueprint = {m.endpoint.rsplit(".", 1)[0]: m for m in indice.values()}
+    app.extensions["catalogo_modulos"] = {
+        "arbol": arbol, "indice": indice, "por_blueprint": por_blueprint}
     return arbol
 
 

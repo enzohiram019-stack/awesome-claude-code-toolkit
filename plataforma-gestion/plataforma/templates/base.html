@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block titulo %}Plataforma de Gestión{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='estilo.css') }}">
+  {% block extra_cabeza %}{% endblock %}
 </head>
 <body>
 {% if usuario %}
@@ -20,7 +21,8 @@
           <a class="nav-item {% if request.endpoint and request.endpoint.startswith(m.endpoint.rsplit('.',1)[0]) %}activo{% endif %}"
              href="{{ url_for(m.endpoint) }}">{{ m.icono }} {{ m.nombre }}</a>
           {% else %}
-          <span class="nav-item bloqueado" title="No incluido en tu plan">🔒 {{ m.nombre }}</span>
+          <a class="nav-item bloqueado" href="#" title="No incluido en tu plan"
+             onclick="abrirModalPlan(); return false">🔒 {{ m.nombre }}</a>
           {% endif %}
         {% endfor %}
       </div>
@@ -30,6 +32,7 @@
         <div class="nav-titulo">⚙️ Administración</div>
         <a class="nav-item" href="{{ url_for('admin.usuarios') }}">👥 Usuarios y permisos</a>
         <a class="nav-item" href="{{ url_for('admin.planes') }}">💳 Planes</a>
+        <a class="nav-item" href="{{ url_for('admin.artifacts') }}">🧩 Artifacts</a>
       </div>
       {% endif %}
     </nav>
@@ -39,6 +42,7 @@
       <div>{% block encabezado %}{% endblock %}</div>
       <div class="usuario-info">
         <span>{{ usuario.nombre }}</span>
+        {% if usuario.organizacion_nombre %}<span class="chip organizacion">🏢 {{ usuario.organizacion_nombre }}</span>{% endif %}
         <span class="chip">{{ 'Administrador' if usuario.rol == 'admin' else (usuario.plan_nombre or 'Sin plan') }}</span>
         <a class="boton secundario" href="{{ url_for('auth.logout') }}">Salir</a>
       </div>
@@ -48,9 +52,71 @@
         {% for m in mensajes %}<div class="aviso">{{ m }}</div>{% endfor %}
       {% endwith %}
       {% block contenido %}{% endblock %}
+      {% if artifact_actual %}
+      <div class="tarjeta">
+        <h2 style="margin-top:0;font-size:16px">🧩 {{ artifact_actual.titulo }}</h2>
+        <iframe class="artifact-frame" sandbox="allow-scripts allow-forms"
+                src="{{ url_for('artifacts.ver', modulo_id=artifact_actual.modulo_id) }}"
+                title="{{ artifact_actual.titulo }}"></iframe>
+      </div>
+      {% endif %}
     </main>
   </div>
 </div>
+
+<dialog id="modal-plan" class="modal-plan">
+  <div class="modal-cabecera">
+    <h2>🚀 ¡Mejorá tu plan!</h2>
+    <p>Este módulo no está incluido en tu plan actual. Elegí cómo querés desbloquearlo:</p>
+  </div>
+  <div class="modal-opciones">
+    <div class="opcion-plan">
+      <div class="opcion-icono">🧉</div>
+      <h3>Plan Tereré</h3>
+      <div class="opcion-precio">Gs. 99.000<span>/mes</span></div>
+      <ul>
+        <li>1 módulo sorpresa por mes</li>
+        <li>Buena onda ilimitada</li>
+        <li>Sticker de "casi premium"</li>
+      </ul>
+      <button class="boton" onclick="elegirPlan('Tereré')">Elegir</button>
+    </div>
+    <div class="opcion-plan destacada">
+      <div class="opcion-etiqueta">Más elegido*</div>
+      <div class="opcion-icono">💪</div>
+      <h3>Plan Mbarete Pro Max</h3>
+      <div class="opcion-precio">Gs. 999.000<span>/mes</span></div>
+      <ul>
+        <li>Todos los módulos habilitados</li>
+        <li>Botón dorado que no hace nada</li>
+        <li>Soporte 25/8 (mejor que 24/7)</li>
+      </ul>
+      <button class="boton" onclick="elegirPlan('Mbarete Pro Max')">Elegir</button>
+    </div>
+    <div class="opcion-plan">
+      <div class="opcion-icono">🦄</div>
+      <h3>Plan Unicornio Vitalicio</h3>
+      <div class="opcion-precio">3 vacas<span>/mes</span></div>
+      <ul>
+        <li>Acceso de por vida (la tuya o la del unicornio)</li>
+        <li>Unicornio de regalo**</li>
+        <li>Tu nombre en el sidebar</li>
+      </ul>
+      <button class="boton" onclick="elegirPlan('Unicornio Vitalicio')">Elegir</button>
+    </div>
+  </div>
+  <p class="modal-letra-chica">* Por el equipo de ventas. ** Sujeto a disponibilidad de unicornios. Mockup de demostración: contactá al administrador para cambiar tu plan de verdad.</p>
+  <button class="boton secundario" onclick="document.getElementById('modal-plan').close()">Ahora no, gracias</button>
+</dialog>
+
+<script>
+function abrirModalPlan() {
+  document.getElementById('modal-plan').showModal();
+}
+function elegirPlan(nombre) {
+  alert('¡Excelente elección! El plan ' + nombre + ' estará disponible próximamente 😉\nMientras tanto, contactá al administrador de la plataforma.');
+}
+</script>
 {% else %}
   {% block contenido_publico %}{% endblock %}
 {% endif %}

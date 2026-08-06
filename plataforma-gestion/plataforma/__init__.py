@@ -18,20 +18,28 @@ def crear_app():
     app.config["DATABASE"] = str(RAIZ / "instance" / "plataforma.db")
     app.config["SECRET_KEY"] = _clave_secreta()
 
-    from . import admin, auth, db, registry
+    from . import admin, artifacts, auth, db, registry
     registry.descubrir_modulos(app)   # antes de db: la siembra referencia módulos
     db.init_app(app)
     app.register_blueprint(auth.bp)
     app.register_blueprint(admin.bp)
+    app.register_blueprint(artifacts.bp)
     app.before_request(auth.cargar_usuario)
 
     @app.context_processor
     def _contexto_global():
+        from flask import request
         cat = registry.catalogo(app)
+        # Si la página actual es un módulo con artifact asignado, se embebe.
+        artifact_actual = None
+        modulo_actual = cat["por_blueprint"].get(request.blueprint)
+        if modulo_actual is not None and g.get("usuario") is not None:
+            artifact_actual = artifacts.artifact_de(modulo_actual.id)
         return {
             "arbol_modulos": cat["arbol"],
             "usuario": g.get("usuario"),
             "modulos_permitidos": g.get("modulos_permitidos", set()),
+            "artifact_actual": artifact_actual,
             "fmt_gs": lambda n: f"Gs. {n:,.0f}".replace(",", "."),
         }
 

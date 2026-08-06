@@ -21,8 +21,11 @@ def index():
 @admin_requerido
 def usuarios():
     filas = get_db().execute(
-        "SELECT u.*, p.nombre AS plan_nombre FROM usuarios u"
-        " LEFT JOIN planes p ON p.id = u.plan_id ORDER BY u.rol, u.nombre").fetchall()
+        "SELECT u.*, p.nombre AS plan_nombre, o.nombre AS organizacion_nombre"
+        " FROM usuarios u"
+        " LEFT JOIN planes p ON p.id = u.plan_id"
+        " LEFT JOIN organizaciones o ON o.id = u.organizacion_id"
+        " ORDER BY u.rol, o.nombre, u.nombre").fetchall()
     return render_template("admin/usuarios.html", usuarios=filas)
 
 
@@ -46,20 +49,36 @@ def usuario_form(usuario_id=None):
         rol = "admin" if request.form.get("rol") == "admin" else "cliente"
         plan_id = request.form.get("plan_id") or None
         activo = 1 if request.form.get("activo") else 0
+
+        # Organización: elegir una existente o crear una nueva en el momento.
+        org_nueva = request.form.get("organizacion_nueva", "").strip()
+        org_id = request.form.get("organizacion_id") or None
+        if org_nueva:
+            org_id = db.execute("INSERT INTO organizaciones (nombre) VALUES (?)",
+                                (org_nueva,)).lastrowid
+        elif org_id is None and usuario is not None:
+            org_id = usuario["organizacion_id"]
+
         if not nombre or not email or (usuario is None and not clave):
             flash("Nombre, correo y contraseña (para usuarios nuevos) son obligatorios.")
         else:
             try:
+                if org_id is None:
+                    # Sin organización elegida: se crea una propia para el usuario.
+                    org_id = db.execute("INSERT INTO organizaciones (nombre) VALUES (?)",
+                                        (nombre,)).lastrowid
                 if usuario is None:
                     cur = db.execute(
-                        "INSERT INTO usuarios (email, nombre, password_hash, rol, plan_id, activo)"
-                        " VALUES (?,?,?,?,?,?)",
-                        (email, nombre, generate_password_hash(clave), rol, plan_id, activo))
+                        "INSERT INTO usuarios (email, nombre, password_hash, rol, plan_id,"
+                        " organizacion_id, activo) VALUES (?,?,?,?,?,?,?)",
+                        (email, nombre, generate_password_hash(clave), rol, plan_id,
+                         org_id, activo))
                     usuario_id = cur.lastrowid
                 else:
                     db.execute(
-                        "UPDATE usuarios SET email=?, nombre=?, rol=?, plan_id=?, activo=?"
-                        " WHERE id=?", (email, nombre, rol, plan_id, activo, usuario_id))
+                        "UPDATE usuarios SET email=?, nombre=?, rol=?, plan_id=?,"
+                        " organizacion_id=?, activo=? WHERE id=?",
+                        (email, nombre, rol, plan_id, org_id, activo, usuario_id))
                     if clave:
                         db.execute("UPDATE usuarios SET password_hash=? WHERE id=?",
                                    (generate_password_hash(clave), usuario_id))
@@ -80,12 +99,14 @@ def usuario_form(usuario_id=None):
                 flash("Ya existe un usuario con ese correo.")
 
     planes = db.execute("SELECT * FROM planes ORDER BY precio_mensual").fetchall()
+    organizaciones = db.execute("SELECT * FROM organizaciones ORDER BY nombre").fetchall()
     excepciones = {}
     if usuario is not None:
         excepciones = {r["modulo_id"]: r["habilitado"] for r in db.execute(
             "SELECT modulo_id, habilitado FROM usuario_modulos WHERE usuario_id=?",
             (usuario_id,))}
     return render_template("admin/usuario_form.html", usuario=usuario, planes=planes,
+                           organizaciones=organizaciones,
                            arbol=cat["arbol"], excepciones=excepciones)
 
 
@@ -115,3 +136,49 @@ def planes():
         "SELECT plan_id, modulo_id FROM plan_modulos")}
     return render_template("admin/planes.html", planes=filas_planes,
                            arbol=cat["arbol"], incluidos=incluidos)
+
+
+@bp.route("/artifacts")
+@admin_requerido
+def artifacts():
+    cat = catalogo(current_app)
+    asignados = {r["modulo_id"]: r for r in get_db().execute(
+        "SELECT modulo_id, titulo, actualizado FROM modulo_artifacts")}
+    return render_template("admin/artifacts.html", arbol=cat["arbol"],
+                           asignados=asignados)
+
+
+@bp.route("/artifacts/<modulo_id>", methods=["GET", "POST"])
+@admin_requerido
+def artifact_editor(modulo_id):
+    cat = catalogo(current_app)
+    modulo = cat["indice"].get(modulo_id)
+    if modulo is None:
+        flash("Módulo desconocido.")
+        return redirect(url_for("admin.artifacts"))
+
+    db = get_db()
+    if request.method == "POST":
+        if request.form.get("accion") == "borrar":
+            db.execute("DELETE FROM modulo_artifacts WHERE modulo_id=?", (modulo_id,))
+            db.commit()
+            flash("Artifact eliminado del módulo.")
+            return redirect(url_for("admin.artifacts"))
+        titulo = request.form.get("titulo", "").strip() or "Artifact"
+        codigo = request.form.get("codigo", "")
+        if codigo.strip():
+            db.execute(
+                "INSERT INTO modulo_artifacts (modulo_id, titulo, codigo, actualizado)"
+                " VALUES (?,?,?,datetime('now'))"
+                " ON CONFLICT(modulo_id) DO UPDATE SET"
+                "   titulo=excluded.titulo, codigo=excluded.codigo,"
+                "   actualizado=excluded.actualizado",
+                (modulo_id, titulo, codigo))
+            db.commit()
+            flash("Artifact guardado. Ya se ejecuta dentro del módulo.")
+            return redirect(url_for("admin.artifacts"))
+        flash("El código no puede estar vacío.")
+
+    fila = db.execute("SELECT * FROM modulo_artifacts WHERE modulo_id=?",
+                      (modulo_id,)).fetchone()
+    return render_template("admin/artifact_editor.html", modulo=modulo, artifact=fila)
