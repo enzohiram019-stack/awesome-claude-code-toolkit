@@ -5,8 +5,8 @@ from flask import (Blueprint, current_app, flash, redirect, render_template,
 from werkzeug.security import generate_password_hash
 
 from .auth import admin_requerido
-from .db import get_db
-from .registry import catalogo
+from .db import auditar, get_db
+from .registry import catalogo_completo
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -34,7 +34,7 @@ def usuarios():
 @admin_requerido
 def usuario_form(usuario_id=None):
     db = get_db()
-    cat = catalogo(current_app)
+    cat = catalogo_completo(current_app)
     usuario = None
     if usuario_id is not None:
         usuario = db.execute("SELECT * FROM usuarios WHERE id=?", (usuario_id,)).fetchone()
@@ -92,6 +92,7 @@ def usuario_form(usuario_id=None):
                             "INSERT INTO usuario_modulos (usuario_id, modulo_id, habilitado)"
                             " VALUES (?,?,?)",
                             (usuario_id, modulo_id, 1 if eleccion == "conceder" else 0))
+                auditar("Usuario guardado", f"{nombre} <{email}>")
                 db.commit()
                 flash("Usuario guardado.")
                 return redirect(url_for("admin.usuarios"))
@@ -114,7 +115,7 @@ def usuario_form(usuario_id=None):
 @admin_requerido
 def planes():
     db = get_db()
-    cat = catalogo(current_app)
+    cat = catalogo_completo(current_app)
     filas_planes = db.execute("SELECT * FROM planes ORDER BY precio_mensual").fetchall()
 
     if request.method == "POST":
@@ -128,6 +129,7 @@ def planes():
                 if request.form.get(f"plan__{plan['id']}__{modulo_id}"):
                     db.execute("INSERT INTO plan_modulos (plan_id, modulo_id) VALUES (?,?)",
                                (plan["id"], modulo_id))
+        auditar("Planes actualizados", "Precios y módulos incluidos")
         db.commit()
         flash("Planes actualizados.")
         return redirect(url_for("admin.planes"))
@@ -141,7 +143,7 @@ def planes():
 @bp.route("/artifacts")
 @admin_requerido
 def artifacts():
-    cat = catalogo(current_app)
+    cat = catalogo_completo(current_app)
     asignados = {r["modulo_id"]: r for r in get_db().execute(
         "SELECT modulo_id, titulo, actualizado FROM modulo_artifacts")}
     return render_template("admin/artifacts.html", arbol=cat["arbol"],
@@ -151,7 +153,7 @@ def artifacts():
 @bp.route("/artifacts/<modulo_id>", methods=["GET", "POST"])
 @admin_requerido
 def artifact_editor(modulo_id):
-    cat = catalogo(current_app)
+    cat = catalogo_completo(current_app)
     modulo = cat["indice"].get(modulo_id)
     if modulo is None:
         flash("Módulo desconocido.")
@@ -161,6 +163,7 @@ def artifact_editor(modulo_id):
     if request.method == "POST":
         if request.form.get("accion") == "borrar":
             db.execute("DELETE FROM modulo_artifacts WHERE modulo_id=?", (modulo_id,))
+            auditar("Artifact eliminado", modulo.nombre)
             db.commit()
             flash("Artifact eliminado del módulo.")
             return redirect(url_for("admin.artifacts"))
@@ -174,6 +177,7 @@ def artifact_editor(modulo_id):
                 "   titulo=excluded.titulo, codigo=excluded.codigo,"
                 "   actualizado=excluded.actualizado",
                 (modulo_id, titulo, codigo))
+            auditar("Artifact guardado", f"{titulo} → {modulo.nombre}")
             db.commit()
             flash("Artifact guardado. Ya se ejecuta dentro del módulo.")
             return redirect(url_for("admin.artifacts"))
@@ -182,3 +186,85 @@ def artifact_editor(modulo_id):
     fila = db.execute("SELECT * FROM modulo_artifacts WHERE modulo_id=?",
                       (modulo_id,)).fetchone()
     return render_template("admin/artifact_editor.html", modulo=modulo, artifact=fila)
+
+
+def _slug(texto):
+    import re
+    limpio = re.sub(r"[^a-z0-9]+", "_", texto.lower().strip()
+                    .translate(str.maketrans("áéíóúñü", "aeiounu"))).strip("_")
+    return limpio or "modulo"
+
+
+@bp.route("/modulos", methods=["GET", "POST"])
+@admin_requerido
+def modulos():
+    db = get_db()
+    cat = catalogo_completo(current_app)
+
+    if request.method == "POST":
+        nombre = request.form.get("nombre", "").strip()
+        descripcion = request.form.get("descripcion", "").strip()
+        icono = request.form.get("icono", "").strip() or "🧩"
+        cat_clave = request.form.get("categoria_clave", "")
+        cat_nueva = request.form.get("categoria_nueva", "").strip()
+        cat_icono = request.form.get("categoria_icono", "").strip() or "📁"
+
+        if not nombre or (not cat_clave and not cat_nueva):
+            flash("El módulo necesita un nombre y una categoría.")
+        else:
+            if cat_nueva:
+                cat_clave, cat_nombre = _slug(cat_nueva), cat_nueva
+            else:
+                existente = next((c for c in cat["arbol"] if c.clave == cat_clave), None)
+                if existente is None:
+                    flash("Categoría desconocida.")
+                    return redirect(url_for("admin.modulos"))
+                cat_nombre, cat_icono = existente.nombre, existente.icono
+            modulo_id = f"{cat_clave}.{_slug(nombre)}"
+            if modulo_id in cat["indice"]:
+                flash("Ya existe un módulo con ese nombre en esa categoría.")
+            else:
+                db.execute(
+                    "INSERT INTO modulos_personalizados (id, nombre, descripcion, icono,"
+                    " categoria_clave, categoria_nombre, categoria_icono)"
+                    " VALUES (?,?,?,?,?,?,?)",
+                    (modulo_id, nombre, descripcion, icono,
+                     cat_clave, cat_nombre, cat_icono))
+                auditar("Módulo creado", f"{nombre} ({modulo_id})")
+                db.commit()
+                flash("Módulo creado. Ahora asignale su artifact.")
+                return redirect(url_for("admin.artifact_editor", modulo_id=modulo_id))
+
+    personalizados = db.execute(
+        "SELECT * FROM modulos_personalizados ORDER BY categoria_nombre, orden, nombre").fetchall()
+    con_artifact = {r["modulo_id"] for r in db.execute("SELECT modulo_id FROM modulo_artifacts")}
+    categorias = catalogo_completo(current_app)["arbol"]
+    return render_template("admin/modulos.html", personalizados=personalizados,
+                           categorias=categorias, con_artifact=con_artifact)
+
+
+@bp.route("/modulos/borrar/<modulo_id>", methods=["POST"])
+@admin_requerido
+def modulo_borrar(modulo_id):
+    db = get_db()
+    fila = db.execute("SELECT nombre FROM modulos_personalizados WHERE id=?",
+                      (modulo_id,)).fetchone()
+    if fila:
+        db.execute("DELETE FROM modulos_personalizados WHERE id=?", (modulo_id,))
+        db.execute("DELETE FROM modulo_artifacts WHERE modulo_id=?", (modulo_id,))
+        db.execute("DELETE FROM plan_modulos WHERE modulo_id=?", (modulo_id,))
+        db.execute("DELETE FROM usuario_modulos WHERE modulo_id=?", (modulo_id,))
+        auditar("Módulo eliminado", f"{fila['nombre']} ({modulo_id})")
+        db.commit()
+        flash("Módulo eliminado, junto con su artifact y sus permisos.")
+    return redirect(url_for("admin.modulos"))
+
+
+@bp.route("/auditoria")
+@admin_requerido
+def auditoria():
+    eventos = get_db().execute(
+        "SELECT a.*, o.nombre AS organizacion_nombre FROM auditoria a"
+        " LEFT JOIN organizaciones o ON o.id = a.organizacion_id"
+        " ORDER BY a.id DESC LIMIT 200").fetchall()
+    return render_template("actividad.html", eventos=eventos, global_=True)

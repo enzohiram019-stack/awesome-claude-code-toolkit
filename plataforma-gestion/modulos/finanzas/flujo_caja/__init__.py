@@ -3,7 +3,7 @@
 from flask import Blueprint, flash, g, redirect, render_template, request, url_for
 
 from plataforma.auth import modulo_requerido
-from plataforma.db import get_db
+from plataforma.db import auditar, get_db
 
 MODULO = {
     "nombre": "Flujo de caja",
@@ -31,6 +31,8 @@ def index():
                 " VALUES (?,?,?,?,?,?)",
                 (uid, fecha, tipo, request.form.get("categoria") or "General",
                  request.form.get("descripcion", "").strip(), monto))
+            auditar("Movimiento registrado",
+                    f"{tipo} de Gs. {monto:,} el {fecha}".replace(",", "."))
             db.commit()
             flash("Movimiento registrado.")
         else:
@@ -59,6 +61,7 @@ def borrar(mov_id):
     db = get_db()
     db.execute("DELETE FROM flujo_movimientos WHERE id=? AND organizacion_id=?",
                (mov_id, g.usuario["organizacion_id"]))
+    auditar("Movimiento eliminado", f"id {mov_id}")
     db.commit()
     flash("Movimiento eliminado.")
     return redirect(url_for("finanzas_flujo_caja.index"))

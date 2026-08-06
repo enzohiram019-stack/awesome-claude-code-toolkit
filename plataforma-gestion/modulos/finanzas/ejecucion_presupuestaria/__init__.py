@@ -3,7 +3,7 @@
 from flask import Blueprint, flash, g, redirect, render_template, request, url_for
 
 from plataforma.auth import modulo_requerido
-from plataforma.db import get_db
+from plataforma.db import auditar, get_db
 
 MODULO = {
     "nombre": "Ejecución presupuestaria",
@@ -30,6 +30,7 @@ def index():
             db.execute(
                 "INSERT INTO presupuesto_rubros (organizacion_id, anio, rubro, presupuestado, ejecutado)"
                 " VALUES (?,?,?,?,?)", (uid, anio, rubro, pres, ejec))
+            auditar("Rubro agregado", f"{rubro} ({anio})")
             db.commit()
             flash("Rubro agregado.")
         else:
@@ -51,6 +52,7 @@ def actualizar(rubro_id):
         db.execute(
             "UPDATE presupuesto_rubros SET ejecutado=? WHERE id=? AND organizacion_id=?",
             (ejec, rubro_id, g.usuario["organizacion_id"]))
+        auditar("Ejecución actualizada", f"rubro id {rubro_id}")
         db.commit()
         flash("Ejecución actualizada.")
     return redirect(url_for("finanzas_presupuesto.index"))

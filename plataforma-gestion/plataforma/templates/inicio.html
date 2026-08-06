@@ -7,7 +7,7 @@
 <div class="grilla">
   {% for m in categoria.modulos %}
     {% if m.id in modulos_permitidos %}
-    <a class="tarjeta mod-tarjeta" href="{{ url_for(m.endpoint) }}">
+    <a class="tarjeta mod-tarjeta" href="{{ m.url }}">
       <div class="icono">{{ m.icono }}</div>
       <h3>{{ m.nombre }}</h3>
       <p>{{ m.descripcion }}</p>

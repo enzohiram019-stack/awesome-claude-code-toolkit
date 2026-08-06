@@ -60,6 +60,30 @@ CREATE TABLE IF NOT EXISTS modulo_artifacts (
     actualizado TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Módulos personalizados: creados por el admin desde el panel, sin programar.
+-- Su contenido es el artifact asignado en modulo_artifacts.
+CREATE TABLE IF NOT EXISTS modulos_personalizados (
+    id               TEXT PRIMARY KEY,               -- ej. 'herramientas.calculadora'
+    nombre           TEXT NOT NULL,
+    descripcion      TEXT NOT NULL DEFAULT '',
+    icono            TEXT NOT NULL DEFAULT '🧩',
+    categoria_clave  TEXT NOT NULL,
+    categoria_nombre TEXT NOT NULL,
+    categoria_icono  TEXT NOT NULL DEFAULT '📁',
+    orden            INTEGER NOT NULL DEFAULT 50
+);
+
+-- Registro de auditoría: quién hizo qué, dentro de cada organización.
+CREATE TABLE IF NOT EXISTS auditoria (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    organizacion_id INTEGER REFERENCES organizaciones(id) ON DELETE CASCADE,
+    usuario_id      INTEGER,
+    usuario_nombre  TEXT NOT NULL,
+    fecha           TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    accion          TEXT NOT NULL,
+    detalle         TEXT NOT NULL DEFAULT ''
+);
+
 -- ---- Datos de los módulos de ejemplo ----
 -- Cada fila pertenece a una ORGANIZACIÓN: todos sus usuarios ven lo mismo.
 
@@ -100,6 +124,18 @@ def get_db():
         g.db.row_factory = sqlite3.Row
         g.db.execute("PRAGMA foreign_keys = ON")
     return g.db
+
+
+def auditar(accion, detalle=""):
+    """Registra una acción del usuario actual en el historial de su organización."""
+    if g.get("usuario") is None:
+        return
+    db = get_db()
+    db.execute(
+        "INSERT INTO auditoria (organizacion_id, usuario_id, usuario_nombre, accion, detalle)"
+        " VALUES (?,?,?,?,?)",
+        (g.usuario["organizacion_id"], g.usuario["id"], g.usuario["nombre"],
+         accion, detalle))
 
 
 def close_db(_exc=None):

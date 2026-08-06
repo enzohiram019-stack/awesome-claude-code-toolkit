@@ -19,6 +19,13 @@ pago** y un **panel de administración** para gestionar usuarios y permisos.
 - **Artifacts por módulo**: el admin puede pegar código HTML/JS (por ejemplo,
   un artifact generado con Claude) y asignarlo a un módulo; se ejecuta dentro
   del módulo en un iframe aislado, visible solo para quien tiene acceso.
+- **Módulos personalizados sin programar**: desde Administración → Módulos el
+  admin crea módulos nuevos (con categoría/submenú nuevo si quiere) cuyo
+  contenido es directamente un artifact. Aparecen en el menú, en los planes y
+  en los permisos igual que los módulos de código.
+- **Registro de auditoría**: cada acción (movimientos, pedidos, cambios de
+  admin) queda registrada. Los miembros de una organización ven la actividad
+  de su organización en "Actividad"; el admin ve la auditoría global de todas.
 - **Planes de pago** (Básico, Finanzas, Logística, Total) que definen qué
   módulos ve cada cliente. El admin puede editar qué módulo incluye cada plan
   y su precio.
@@ -111,6 +118,26 @@ documento HTML completo (HTML + CSS + JS). Ese código:
 Es la vía rápida para colgar herramientas nuevas (calculadoras, simuladores,
 visualizaciones) sin programar un módulo completo: pegás el código del
 artifact, guardás, y ya está corriendo dentro del módulo elegido.
+
+### Módulos 100% artifact (sin programar)
+
+En **Administración → Módulos** podés crear un módulo nuevo desde el panel:
+nombre, ícono, descripción y categoría (una existente o un submenú nuevo).
+El módulo queda registrado al instante — sin reiniciar, sin tocar código — y
+su contenido es el artifact que le asignes a continuación. Después solo falta
+incluirlo en los planes que corresponda (o concederlo por excepción a un
+usuario). Eliminarlo limpia también su artifact y sus permisos.
+
+## Registro de auditoría
+
+Todas las acciones que modifican datos quedan registradas con usuario, fecha,
+acción y detalle:
+
+- **Actividad** (menú Organización): cada usuario ve el historial de su
+  propia organización — quién cargó un movimiento, avanzó un pedido, etc.
+- **Administración → Auditoría**: el admin ve el historial global de todas
+  las organizaciones, incluidas las acciones administrativas (usuarios
+  guardados, planes cambiados, artifacts y módulos creados o eliminados).
 
 ## Cómo crear un módulo nuevo
 

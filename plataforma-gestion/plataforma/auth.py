@@ -7,7 +7,7 @@ from flask import (Blueprint, current_app, flash, g, redirect, render_template,
 from werkzeug.security import check_password_hash
 
 from .db import get_db
-from .registry import catalogo
+from .registry import catalogo_completo
 
 bp = Blueprint("auth", __name__)
 
@@ -40,7 +40,7 @@ def cargar_usuario():
 
 def _modulos_permitidos(usuario):
     """Módulos del plan, más excepciones concedidas, menos excepciones revocadas."""
-    indice = catalogo(current_app)["indice"]
+    indice = catalogo_completo(current_app)["indice"]
     if usuario["rol"] == "admin":
         return set(indice)
     db = get_db()

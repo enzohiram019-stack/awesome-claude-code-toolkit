@@ -25,7 +25,9 @@ class Modulo:
     descripcion: str
     icono: str
     orden: int
-    endpoint: str  # endpoint de Flask para url_for()
+    endpoint: str      # endpoint de Flask (vacío en módulos personalizados)
+    url: str = ""      # ruta absoluta a la página principal del módulo
+    personalizado: bool = False
 
 
 @dataclass
@@ -75,6 +77,7 @@ def descubrir_modulos(app):
                 icono=meta.get("icono", "🔹"),
                 orden=meta.get("orden", 99),
                 endpoint=f"{bp.name}.index",
+                url=f"/m/{cat_info.name}/{mod_info.name}/",
             ))
 
         if categoria.modulos:
@@ -91,3 +94,46 @@ def descubrir_modulos(app):
 
 def catalogo(app):
     return app.extensions["catalogo_modulos"]
+
+
+def catalogo_completo(app):
+    """Catálogo estático + módulos personalizados creados por el admin (en BD).
+
+    Se calcula una vez por request (cache en ``g``) porque el admin puede
+    crear o borrar módulos en caliente.
+    """
+    from flask import g as g_
+
+    if "catalogo_completo" in g_:
+        return g_.catalogo_completo
+
+    from .db import get_db
+
+    base = app.extensions["catalogo_modulos"]
+    categorias = {c.clave: Categoria(c.clave, c.nombre, c.icono, c.orden,
+                                     list(c.modulos))
+                  for c in base["arbol"]}
+
+    for fila in get_db().execute(
+            "SELECT * FROM modulos_personalizados ORDER BY orden, nombre"):
+        cat = categorias.get(fila["categoria_clave"])
+        if cat is None:
+            cat = Categoria(fila["categoria_clave"], fila["categoria_nombre"],
+                            fila["categoria_icono"], 50)
+            categorias[fila["categoria_clave"]] = cat
+        cat.modulos.append(Modulo(
+            id=fila["id"],
+            categoria=fila["categoria_clave"],
+            nombre=fila["nombre"],
+            descripcion=fila["descripcion"],
+            icono=fila["icono"],
+            orden=fila["orden"],
+            endpoint="",
+            url=f"/mp/{fila['id']}",
+            personalizado=True,
+        ))
+
+    arbol = sorted(categorias.values(), key=lambda c: c.orden)
+    indice = {m.id: m for c in arbol for m in c.modulos}
+    g_.catalogo_completo = {"arbol": arbol, "indice": indice}
+    return g_.catalogo_completo

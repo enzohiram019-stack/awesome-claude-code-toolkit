@@ -18,8 +18,8 @@
         <div class="nav-titulo">{{ categoria.icono }} {{ categoria.nombre }}</div>
         {% for m in categoria.modulos %}
           {% if m.id in modulos_permitidos %}
-          <a class="nav-item {% if request.endpoint and request.endpoint.startswith(m.endpoint.rsplit('.',1)[0]) %}activo{% endif %}"
-             href="{{ url_for(m.endpoint) }}">{{ m.icono }} {{ m.nombre }}</a>
+          <a class="nav-item {% if request.path.startswith(m.url) %}activo{% endif %}"
+             href="{{ m.url }}">{{ m.icono }} {{ m.nombre }}</a>
           {% else %}
           <a class="nav-item bloqueado" href="#" title="No incluido en tu plan"
              onclick="abrirModalPlan(); return false">🔒 {{ m.nombre }}</a>
@@ -27,12 +27,19 @@
         {% endfor %}
       </div>
       {% endfor %}
+      <div class="nav-grupo">
+        <div class="nav-titulo">🏢 Organización</div>
+        <a class="nav-item {% if request.path == '/actividad' %}activo{% endif %}"
+           href="{{ url_for('actividad') }}">🕘 Actividad</a>
+      </div>
       {% if usuario.rol == 'admin' %}
       <div class="nav-grupo">
         <div class="nav-titulo">⚙️ Administración</div>
         <a class="nav-item" href="{{ url_for('admin.usuarios') }}">👥 Usuarios y permisos</a>
         <a class="nav-item" href="{{ url_for('admin.planes') }}">💳 Planes</a>
+        <a class="nav-item" href="{{ url_for('admin.modulos') }}">📦 Módulos</a>
         <a class="nav-item" href="{{ url_for('admin.artifacts') }}">🧩 Artifacts</a>
+        <a class="nav-item" href="{{ url_for('admin.auditoria') }}">🕵️ Auditoría</a>
       </div>
       {% endif %}
     </nav>

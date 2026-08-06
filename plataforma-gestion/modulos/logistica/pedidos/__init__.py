@@ -3,7 +3,7 @@
 from flask import Blueprint, flash, g, redirect, render_template, request, url_for
 
 from plataforma.auth import modulo_requerido
-from plataforma.db import get_db
+from plataforma.db import auditar, get_db
 
 MODULO = {
     "nombre": "Gestión de pedidos",
@@ -34,6 +34,7 @@ def index():
                 "INSERT INTO pedidos (organizacion_id, cliente, fecha, total, notas)"
                 " VALUES (?,?,?,?,?)",
                 (uid, cliente, fecha, total, request.form.get("notas", "").strip()))
+            auditar("Pedido creado", f"{cliente} por Gs. {total:,}".replace(",", "."))
             db.commit()
             flash("Pedido creado.")
         else:
@@ -58,5 +59,6 @@ def avanzar(pedido_id):
         siguiente = ESTADOS[ESTADOS.index(fila["estado"]) + 1]
         db.execute("UPDATE pedidos SET estado=? WHERE id=? AND organizacion_id=?",
                    (siguiente, pedido_id, g.usuario["organizacion_id"]))
+        auditar("Pedido avanzado", f"pedido {pedido_id} → {siguiente}")
         db.commit()
     return redirect(url_for("logistica_pedidos.index"))
