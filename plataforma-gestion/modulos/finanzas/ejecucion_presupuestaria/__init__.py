@@ -3,7 +3,7 @@
 from flask import Blueprint, flash, g, redirect, render_template, request, url_for
 
 from plataforma.auth import modulo_requerido
-from plataforma.db import get_db
+from plataforma.db import auditar, get_db
 
 MODULO = {
     "nombre": "Ejecución presupuestaria",
@@ -19,7 +19,7 @@ bp = Blueprint("finanzas_presupuesto", __name__, template_folder="templates")
 @modulo_requerido("finanzas.ejecucion_presupuestaria")
 def index():
     db = get_db()
-    uid = g.usuario["id"]
+    uid = g.usuario["organizacion_id"]
 
     if request.method == "POST":
         rubro = request.form.get("rubro", "").strip()
@@ -28,8 +28,9 @@ def index():
         ejec = request.form.get("ejecutado", type=int) or 0
         if rubro and anio:
             db.execute(
-                "INSERT INTO presupuesto_rubros (usuario_id, anio, rubro, presupuestado, ejecutado)"
+                "INSERT INTO presupuesto_rubros (organizacion_id, anio, rubro, presupuestado, ejecutado)"
                 " VALUES (?,?,?,?,?)", (uid, anio, rubro, pres, ejec))
+            auditar("Rubro agregado", f"{rubro} ({anio})")
             db.commit()
             flash("Rubro agregado.")
         else:
@@ -37,7 +38,7 @@ def index():
         return redirect(url_for("finanzas_presupuesto.index"))
 
     rubros = db.execute(
-        "SELECT * FROM presupuesto_rubros WHERE usuario_id=? ORDER BY anio DESC, rubro",
+        "SELECT * FROM presupuesto_rubros WHERE organizacion_id=? ORDER BY anio DESC, rubro",
         (uid,)).fetchall()
     return render_template("ejecucion_presupuestaria.html", rubros=rubros)
 
@@ -49,8 +50,9 @@ def actualizar(rubro_id):
     ejec = request.form.get("ejecutado", type=int)
     if ejec is not None and ejec >= 0:
         db.execute(
-            "UPDATE presupuesto_rubros SET ejecutado=? WHERE id=? AND usuario_id=?",
-            (ejec, rubro_id, g.usuario["id"]))
+            "UPDATE presupuesto_rubros SET ejecutado=? WHERE id=? AND organizacion_id=?",
+            (ejec, rubro_id, g.usuario["organizacion_id"]))
+        auditar("Ejecución actualizada", f"rubro id {rubro_id}")
         db.commit()
         flash("Ejecución actualizada.")
     return redirect(url_for("finanzas_presupuesto.index"))

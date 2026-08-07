@@ -7,7 +7,25 @@ pago** y un **panel de administración** para gestionar usuarios y permisos.
 ## Qué incluye
 
 - **Login con usuario y contraseña** (contraseñas hasheadas, sesiones seguras).
+  Si la contraseña es incorrecta, el correo queda cargado y solo se vuelve a
+  pedir la contraseña.
 - **Roles**: administrador (acceso total + panel de gestión) y cliente.
+- **Organizaciones madre**: varios usuarios pueden pertenecer a la misma
+  organización y comparten todos los datos de los módulos. Lo que carga uno,
+  lo ven los demás al instante (los dashboards además se refrescan solos cada
+  30 segundos).
+- **Ventana "Mejorá tu plan"**: al intentar entrar a un módulo no incluido en
+  el plan aparece un modal con opciones de planes (mockup de demostración).
+- **Artifacts por módulo**: el admin puede pegar código HTML/JS (por ejemplo,
+  un artifact generado con Claude) y asignarlo a un módulo; se ejecuta dentro
+  del módulo en un iframe aislado, visible solo para quien tiene acceso.
+- **Módulos personalizados sin programar**: desde Administración → Módulos el
+  admin crea módulos nuevos (con categoría/submenú nuevo si quiere) cuyo
+  contenido es directamente un artifact. Aparecen en el menú, en los planes y
+  en los permisos igual que los módulos de código.
+- **Registro de auditoría**: cada acción (movimientos, pedidos, cambios de
+  admin) queda registrada. Los miembros de una organización ven la actividad
+  de su organización en "Actividad"; el admin ve la auditoría global de todas.
 - **Planes de pago** (Básico, Finanzas, Logística, Total) que definen qué
   módulos ve cada cliente. El admin puede editar qué módulo incluye cada plan
   y su precio.
@@ -45,7 +63,8 @@ Abrí <http://localhost:5000> e ingresá con alguna de las cuentas de ejemplo:
 | Cuenta | Contraseña | Rol |
 |---|---|---|
 | `admin@plataforma.com` | `admin123` | Administrador |
-| `demo@plataforma.com` | `demo123` | Cliente con plan Finanzas y datos de ejemplo |
+| `demo@plataforma.com` | `demo123` | Cliente (org. Empresa Demo S.A., plan Finanzas) |
+| `gerente@plataforma.com` | `gerente123` | Cliente de la **misma organización**: ve los mismos datos |
 
 > ⚠️ Cambiá esas contraseñas antes de usar la plataforma con datos reales
 > (Administración → Usuarios → Editar).
@@ -71,6 +90,54 @@ vez que arranca, con los planes y cuentas de ejemplo.
   `@modulo_requerido("categoria.modulo")`: si el usuario no tiene el módulo,
   recibe una página 403. El menú lateral muestra con 🔒 los módulos no
   incluidos — pero la seguridad real está en el servidor, no en el menú.
+
+## Organizaciones: datos compartidos
+
+Cada usuario pertenece a una **organización madre** (Administración → Usuarios →
+Editar). Todos los datos de los módulos (movimientos, pedidos, presupuesto)
+pertenecen a la organización, no al usuario individual: dos usuarios de la
+misma organización trabajan sobre los mismos datos en tiempo real. Al crear un
+usuario se puede elegir una organización existente, crear una nueva en el
+momento, o dejar que se cree una propia con su nombre.
+
+Las bases creadas con la versión anterior (datos por usuario) se migran solas
+al arrancar: se crea una organización por usuario y los datos se mueven ahí.
+
+## Artifacts por módulo
+
+En **Administración → Artifacts** el admin puede asignar a cualquier módulo un
+documento HTML completo (HTML + CSS + JS). Ese código:
+
+- se muestra al final de la página del módulo, embebido en un
+  `<iframe sandbox="allow-scripts allow-forms">` — puede ejecutar su propio
+  JavaScript, pero no puede leer la sesión ni los datos de la plataforma, ni
+  llamar a servicios externos (CSP restrictiva);
+- respeta los permisos del módulo: solo lo ve quien tiene el módulo en su plan;
+- se edita con vista previa en vivo desde el propio panel.
+
+Es la vía rápida para colgar herramientas nuevas (calculadoras, simuladores,
+visualizaciones) sin programar un módulo completo: pegás el código del
+artifact, guardás, y ya está corriendo dentro del módulo elegido.
+
+### Módulos 100% artifact (sin programar)
+
+En **Administración → Módulos** podés crear un módulo nuevo desde el panel:
+nombre, ícono, descripción y categoría (una existente o un submenú nuevo).
+El módulo queda registrado al instante — sin reiniciar, sin tocar código — y
+su contenido es el artifact que le asignes a continuación. Después solo falta
+incluirlo en los planes que corresponda (o concederlo por excepción a un
+usuario). Eliminarlo limpia también su artifact y sus permisos.
+
+## Registro de auditoría
+
+Todas las acciones que modifican datos quedan registradas con usuario, fecha,
+acción y detalle:
+
+- **Actividad** (menú Organización): cada usuario ve el historial de su
+  propia organización — quién cargó un movimiento, avanzó un pedido, etc.
+- **Administración → Auditoría**: el admin ve el historial global de todas
+  las organizaciones, incluidas las acciones administrativas (usuarios
+  guardados, planes cambiados, artifacts y módulos creados o eliminados).
 
 ## Cómo crear un módulo nuevo
 

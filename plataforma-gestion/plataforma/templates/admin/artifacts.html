@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block encabezado %}<h1>🧩 Artifacts por módulo</h1>{% endblock %}
+{% block contenido %}
+<div class="tarjeta">
+  <p style="color:var(--texto-2);font-size:13px;margin-top:0">
+    Asigná código HTML/JS a un módulo y se ejecutará dentro de él, en un marco aislado
+    (el artifact no puede leer la sesión ni los datos de la plataforma). Solo lo ven
+    los usuarios que tienen acceso al módulo.
+  </p>
+  <div class="tabla-scroll">
+  <table>
+    <thead><tr><th>Módulo</th><th>Artifact asignado</th><th>Última actualización</th><th></th></tr></thead>
+    <tbody>
+    {% for categoria in arbol %}
+      <tr><td colspan="4" style="font-weight:600">{{ categoria.icono }} {{ categoria.nombre }}</td></tr>
+      {% for m in categoria.modulos %}
+      {% set a = asignados.get(m.id) %}
+      <tr>
+        <td style="padding-left:24px">{{ m.icono }} {{ m.nombre }}</td>
+        <td>{% if a %}<span class="estado entregado">{{ a.titulo }}</span>{% else %}<span style="color:var(--texto-3)">— sin artifact —</span>{% endif %}</td>
+        <td>{{ a.actualizado if a else '' }}</td>
+        <td><a href="{{ url_for('admin.artifact_editor', modulo_id=m.id) }}">{{ 'Editar' if a else 'Asignar' }}</a></td>
+      </tr>
+      {% endfor %}
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

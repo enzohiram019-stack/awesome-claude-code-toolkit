@@ -18,20 +18,32 @@ def crear_app():
     app.config["DATABASE"] = str(RAIZ / "instance" / "plataforma.db")
     app.config["SECRET_KEY"] = _clave_secreta()
 
-    from . import admin, auth, db, registry
+    from . import admin, artifacts, auth, custom, db, registry
     registry.descubrir_modulos(app)   # antes de db: la siembra referencia módulos
     db.init_app(app)
     app.register_blueprint(auth.bp)
     app.register_blueprint(admin.bp)
+    app.register_blueprint(artifacts.bp)
+    app.register_blueprint(custom.bp)
     app.before_request(auth.cargar_usuario)
 
     @app.context_processor
     def _contexto_global():
-        cat = registry.catalogo(app)
+        from flask import request
+        # Si la página actual es un módulo de código con artifact asignado, se embebe.
+        artifact_actual = None
+        arbol = []
+        if g.get("usuario") is not None:
+            cat = registry.catalogo_completo(app)
+            arbol = cat["arbol"]
+            modulo_actual = registry.catalogo(app)["por_blueprint"].get(request.blueprint)
+            if modulo_actual is not None:
+                artifact_actual = artifacts.artifact_de(modulo_actual.id)
         return {
-            "arbol_modulos": cat["arbol"],
+            "arbol_modulos": arbol,
             "usuario": g.get("usuario"),
             "modulos_permitidos": g.get("modulos_permitidos", set()),
+            "artifact_actual": artifact_actual,
             "fmt_gs": lambda n: f"Gs. {n:,.0f}".replace(",", "."),
         }
 
@@ -40,6 +52,16 @@ def crear_app():
         if g.usuario is None:
             return redirect(url_for("auth.login"))
         return render_template("inicio.html")
+
+    @app.route("/actividad")
+    def actividad():
+        if g.usuario is None:
+            return redirect(url_for("auth.login"))
+        eventos = db.get_db().execute(
+            "SELECT * FROM auditoria WHERE organizacion_id=?"
+            " ORDER BY id DESC LIMIT 100",
+            (g.usuario["organizacion_id"],)).fetchall()
+        return render_template("actividad.html", eventos=eventos, global_=False)
 
     return app
 
