@@ -8,9 +8,13 @@ que alberga herramientas ("módulos") con acceso controlado por planes de pago.
 Leé `plataforma-gestion/README.md` antes de tocar nada — documenta la
 arquitectura, el modelo de permisos y cómo crear módulos.
 
-La rama de trabajo es `claude/multi-module-management-platform-kb94o0`
-(PR #1 en borrador). El historial de commits de `plataforma-gestion/` cuenta
-la evolución del proyecto.
+La rama de trabajo actual es `claude/awesome-claude-toolkit-chat-summary-bztsjt`
+(PR #3 en borrador, hacia `main`). Ojo con el historial: el PR #1 se mergeó a
+`main` ANTES de los últimos 3 commits de la rama original
+`claude/multi-module-management-platform-kb94o0`; esos commits (organizaciones,
+artifacts, auditoría, este CLAUDE.md) llegaron a la rama actual vía merge y
+están pendientes de entrar a `main` con el PR #3. El historial de commits de
+`plataforma-gestion/` cuenta la evolución del proyecto.
 
 ### Estado actual (agosto 2026)
 
@@ -29,6 +33,13 @@ Implementado y verificado:
 7. Registro de auditoría por organización (página Actividad) y auditoría
    global para el admin.
 8. Migraciones automáticas de esquema en `plataforma/db.py::_migrar`.
+9. Artifact de ejemplo completo: `ejemplos-artifacts/flujo-caja-empresarial.html`
+   (app de flujo de caja multi-unidad con indicadores y gráfico de
+   estacionalidad en SVG puro). Autocontenido — sin CDNs, compatible con el
+   CSP del iframe (`default-src 'none'`) y con fallback de guardado en
+   memoria porque el sandbox bloquea `localStorage`. Verificado embebido en
+   el módulo Flujo de caja con Chromium. Los artifacts NUEVOS deben seguir
+   ese mismo patrón: nada externo, paleta CVD del README, tooltip en gráficos.
 
 Módulos de código: finanzas (dashboard, flujo de caja, simulador de créditos,
 ejecución presupuestaria) y logística (dashboard, pedidos).
@@ -48,8 +59,9 @@ ejecución presupuestaria) y logística (dashboard, pedidos).
 
 ### Pendientes conversados con el usuario (no empezados)
 
-- Artifact de ejemplo completo (CRM básico o simulador de compras) para un
-  módulo personalizado.
+- Persistencia real para artifacts: el sandbox bloquea `localStorage`, así
+  que hoy los datos de un artifact viven solo mientras la página está
+  abierta. Requeriría una pequeña API del lado del servidor.
 - Integración de pasarela de pagos real (Paraguay: Bancard vPOS, Pagopar) con
   webhook que actualice `usuarios.plan_id`.
 - Camino a producción: PostgreSQL, gunicorn + HTTPS, CSRF, límite de intentos
