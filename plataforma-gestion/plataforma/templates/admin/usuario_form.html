@@ -42,6 +42,22 @@
         <label style="font-weight:400"><input type="checkbox" name="activo" {% if not usuario or usuario.activo %}checked{% endif %}> Cuenta activa</label>
       </div>
     </div>
+    <div class="fila-campos">
+      <div class="campo">
+        <label>Organización madre</label>
+        <select name="organizacion_id">
+          <option value="">— Crear una propia con el nombre del usuario —</option>
+          {% for o in organizaciones %}
+          <option value="{{ o.id }}" {% if usuario and usuario.organizacion_id == o.id %}selected{% endif %}>{{ o.nombre }}</option>
+          {% endfor %}
+        </select>
+        <small style="color:var(--texto-3)">Los usuarios de una misma organización comparten todos los datos de los módulos.</small>
+      </div>
+      <div class="campo">
+        <label>… o crear organización nueva</label>
+        <input type="text" name="organizacion_nueva" placeholder="Nombre de la nueva organización">
+      </div>
+    </div>
   </div>
 
   <div class="tarjeta">

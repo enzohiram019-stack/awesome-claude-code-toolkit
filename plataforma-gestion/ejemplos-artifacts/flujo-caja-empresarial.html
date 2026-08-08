@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flujo de Caja Empresarial</title>
+<style>
+  /* ====== Base ====== */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --azul: #2a78d6;       /* serie Ingresos (paleta validada CVD) */
+    --naranja: #eb6834;    /* serie Egresos */
+    --verdeazul: #0f9180;  /* serie Neto */
+    --primario: #4f46e5;
+    --primario-osc: #4338ca;
+    --verde: #16a34a;
+    --verde-osc: #15803d;
+    --rojo: #dc2626;
+    --rojo-claro: #ef4444;
+    --texto: #1f2937;
+    --texto-2: #6b7280;
+    --texto-3: #9ca3af;
+    --borde: #e5e7eb;
+    --fondo-gris: #f9fafb;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: var(--texto);
+    background: linear-gradient(135deg, #eff6ff 0%, #e0e7ff 100%);
+    min-height: 100vh;
+    padding: 24px 16px;
+  }
+  .contenedor { max-width: 1200px; margin: 0 auto; }
+  .oculto { display: none !important; }
+
+  /* ====== Tarjetas ====== */
+  .tarjeta {
+    background: #fff;
+    border-radius: 16px;
+    box-shadow: 0 10px 25px rgba(0,0,0,.08);
+    padding: 24px;
+    margin-bottom: 24px;
+  }
+  .tarjeta h3 { font-size: 17px; margin-bottom: 12px; }
+
+  /* ====== Encabezado ====== */
+  .encabezado { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
+  .titulo { font-size: 26px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+  .titulo svg { color: var(--primario); flex-shrink: 0; }
+  .acciones { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  #saveStatus { font-size: 13px; color: var(--verde); font-weight: 600; min-width: 70px; }
+
+  /* ====== Botones e inputs ====== */
+  button { cursor: pointer; border: none; font: inherit; }
+  .boton {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 16px; border-radius: 8px; font-weight: 600; font-size: 14px;
+    color: #fff; background: var(--primario); transition: background .15s;
+  }
+  .boton:hover { background: var(--primario-osc); }
+  .boton.verde { background: var(--verde); }
+  .boton.verde:hover { background: var(--verde-osc); }
+  .boton.rojo { background: var(--rojo-claro); padding: 8px 10px; }
+  .boton.rojo:hover { background: var(--rojo); }
+  .boton:disabled { background: #d1d5db; cursor: not-allowed; }
+  .boton.mini { padding: 5px 10px; font-size: 12px; border-radius: 6px; }
+  select, input[type="text"] {
+    font: inherit; padding: 8px 12px; border: 2px solid var(--borde);
+    border-radius: 8px; outline: none; background: #fff; color: inherit; width: 100%;
+  }
+  select:focus, input:focus { border-color: var(--primario); }
+  .campo-mini select, .campo-mini input { padding: 5px 8px; font-size: 13px; border-width: 1px; border-radius: 6px; }
+  label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+
+  /* ====== Pestañas ====== */
+  .pestanas { display: flex; gap: 8px; border-bottom: 2px solid var(--borde); }
+  .pestana {
+    background: none; padding: 8px 16px; font-weight: 600; font-size: 15px;
+    color: var(--texto-2); border-bottom: 4px solid transparent; margin-bottom: -2px;
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  .pestana:hover { color: var(--texto); }
+  .pestana.activa { color: var(--primario); border-bottom-color: var(--primario); }
+
+  /* ====== Selector de unidades / vista ====== */
+  .grupo-vista { display: flex; gap: 4px; background: #f3f4f6; padding: 4px; border-radius: 8px; }
+  .btn-vista {
+    padding: 5px 12px; border-radius: 6px; font-size: 13px; background: none;
+    color: var(--texto-2); display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn-vista:hover { background: var(--borde); }
+  .btn-vista.activa { background: var(--primario); color: #fff; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip-grupo { display: flex; gap: 2px; }
+  .chip {
+    padding: 8px 12px; border-radius: 8px; background: var(--borde); font-size: 14px;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .chip:hover { background: #d1d5db; }
+  .chip.izq { border-radius: 8px 0 0 8px; }
+  .chip.activa { background: var(--primario); color: #fff; }
+  .chip.activa-verde { background: var(--verde); color: #fff; }
+  .chip-borrar { padding: 8px; border-radius: 0 8px 8px 0; background: var(--rojo-claro); color: #fff; }
+  .chip-borrar:hover { background: var(--rojo); }
+
+  /* ====== Grillas ====== */
+  .grid2, .grid3, .grid4, .grid5 { display: grid; gap: 14px; }
+  @media (min-width: 720px) {
+    .grid2 { grid-template-columns: repeat(2, 1fr); }
+    .grid3 { grid-template-columns: repeat(3, 1fr); }
+    .grid4 { grid-template-columns: repeat(4, 1fr); }
+    .grid5 { grid-template-columns: repeat(5, 1fr); }
+  }
+
+  /* ====== Períodos ====== */
+  .periodo { border: 2px solid var(--borde); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+  .periodo:hover { box-shadow: 0 4px 10px rgba(0,0,0,.07); }
+  .celda-egresos {
+    padding: 6px 8px; background: #f3f4f6; border: 1px solid var(--borde);
+    border-radius: 6px; font-weight: 600; color: var(--rojo); font-size: 13px;
+  }
+  .fila-acciones { display: flex; align-items: flex-end; gap: 4px; }
+  .etiqueta-periodo { margin: 8px 0; padding: 5px 8px; background: #eef2ff; border-radius: 6px; font-size: 12px; }
+  .desglose { padding: 12px; background: var(--fondo-gris); border-radius: 8px; margin-top: 8px; }
+
+  /* ====== Filas resumen ====== */
+  .fila { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-radius: 6px; margin-bottom: 6px; font-size: 14px; }
+  .fila.azul { background: #eff6ff; } .fila.verde { background: #f0fdf4; }
+  .fila.roja { background: #fef2f2; } .fila.morada { background: #faf5ff; }
+  .fila.gris { background: var(--fondo-gris); }
+  .monto-azul { color: var(--azul); font-weight: 700; }
+  .monto-verde { color: var(--verde); font-weight: 700; }
+  .monto-rojo { color: var(--rojo); font-weight: 700; }
+  .monto-neutro { font-weight: 700; }
+
+  /* ====== Tabla ====== */
+  .tabla-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 8px 12px; }
+  th { text-align: right; font-weight: 700; }
+  th:first-child, td:first-child { text-align: left; }
+  td { text-align: right; border-bottom: 1px solid var(--borde); }
+  thead tr { background: #eef2ff; }
+  thead.verde tr { background: #f0fdf4; }
+  tbody tr:hover { background: var(--fondo-gris); }
+
+  /* ====== KPIs ====== */
+  .kpi { padding: 16px; border-radius: 10px; border: 2px solid; }
+  .kpi .kpi-nombre { font-size: 13px; color: var(--texto-2); margin-bottom: 4px; }
+  .kpi .kpi-valor { font-size: 28px; font-weight: 800; }
+  .kpi .kpi-nota { font-size: 11px; color: var(--texto-3); margin-top: 4px; }
+  .kpi.azul { background: #eff6ff; border-color: #bfdbfe; }
+  .kpi.verde { background: #f0fdf4; border-color: #bbf7d0; }
+  .kpi.amarillo { background: #fefce8; border-color: #fde68a; }
+  .kpi.morado { background: #faf5ff; border-color: #e9d5ff; }
+  .kpi.indigo { background: #eef2ff; border-color: #c7d2fe; }
+  .kpi.rosa { background: #fdf2f8; border-color: #fbcfe8; }
+
+  /* ====== Barras de progreso ====== */
+  .barra-fondo { width: 100%; background: var(--borde); border-radius: 999px; height: 14px; overflow: hidden; }
+  .barra-fondo.alta { height: 22px; }
+  .barra-relleno {
+    height: 100%; border-radius: 999px; background: var(--primario);
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 11px; font-weight: 700; transition: width .4s;
+  }
+  .barra-relleno.verde { background: var(--verde); }
+
+  /* ====== Gráfico ====== */
+  .leyenda { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 10px; font-size: 13px; }
+  .leyenda span { display: inline-flex; align-items: center; gap: 6px; color: var(--texto-2); }
+  .muestra { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  #graficoWrap { position: relative; }
+  #graficoWrap svg { width: 100%; height: auto; display: block; }
+  .tooltip {
+    position: absolute; pointer-events: none; z-index: 10;
+    background: rgba(255,255,255,.97); border: 1px solid var(--borde); border-radius: 8px;
+    box-shadow: 0 6px 16px rgba(0,0,0,.12); padding: 8px 12px; font-size: 12px;
+    min-width: 150px;
+  }
+  .tooltip b { display: block; margin-bottom: 4px; font-size: 13px; }
+  .tooltip .tt-fila { display: flex; justify-content: space-between; gap: 12px; }
+
+  .nota { font-size: 12px; color: var(--texto-3); }
+  h4.seccion { font-size: 15px; font-weight: 700; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<div class="contenedor">
+
+  <!-- Encabezado -->
+  <div class="tarjeta">
+    <div class="encabezado">
+      <h1 class="titulo">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+        Flujo de Caja Empresarial
+      </h1>
+      <div class="acciones">
+        <span id="saveStatus"></span>
+        <button class="boton verde" onclick="guardar()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          Guardar
+        </button>
+        <select id="moneda" onchange="cambiarMoneda()" style="width:auto">
+          <option value="PYG">PYG</option>
+          <option value="USD">USD</option>
+          <option value="EUR">EUR</option>
+          <option value="ARS">ARS</option>
+        </select>
+      </div>
+    </div>
+    <div class="pestanas">
+      <button id="tabDatos" class="pestana activa" onclick="cambiarPestana('datos')">📊 Datos</button>
+      <button id="tabIndicadores" class="pestana" onclick="cambiarPestana('indicadores')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+        Indicadores Financieros
+      </button>
+    </div>
+  </div>
+
+  <!-- Pestaña Datos -->
+  <div id="contenidoDatos">
+    <div class="tarjeta">
+      <div class="encabezado">
+        <h2 class="titulo" style="font-size:19px">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/></svg>
+          Unidades de Negocio
+        </h2>
+        <div class="acciones">
+          <div class="grupo-vista">
+            <button id="btnMensual" class="btn-vista activa" onclick="cambiarVista('monthly')">📅 Mensual</button>
+            <button id="btnSemanal" class="btn-vista" onclick="cambiarVista('weekly')">📅 Semanal</button>
+          </div>
+          <button class="boton" onclick="agregarUnidad()">＋ Nueva Unidad</button>
+        </div>
+      </div>
+      <div id="pestanasUnidades" class="chips"></div>
+    </div>
+    <div id="contenidoUnidad"></div>
+  </div>
+
+  <!-- Pestaña Indicadores -->
+  <div id="contenidoIndicadores" class="oculto"></div>
+
+</div>
+
+<script>
+'use strict';
+
+// ====== Estado ======
+var estado = {
+  units: [nuevaUnidad(1, 'Unidad Principal')],
+  activeUnit: 1,
+  consolidated: false,
+  currency: 'PYG',
+  viewMode: 'monthly',
+  expanded: null
+};
+
+var MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+var CAT_EGRESOS = {op:'Operativos', per:'Personal', mkt:'Marketing', tax:'Impuestos', fin:'Financieros', oth:'Otros'};
+// Paleta del gráfico, validada para visión normal y daltonismo (contraste >= 3:1 sobre blanco)
+var COLORES = { ingresos:'#2a78d6', egresos:'#eb6834', neto:'#0f9180' };
+
+function nuevaUnidad(id, nombre) {
+  return { id: id, name: nombre, capital: 0, periods: [nuevoPeriodo('Enero')] };
+}
+function nuevoPeriodo(mes) {
+  return { id: Date.now() + Math.floor(Math.random()*1000), name: mes, month: mes, week: '1',
+           income: 0, exp: {op:0, per:0, mkt:0, tax:0, fin:0, oth:0}, notes: '' };
+}
+
+// ====== Persistencia (localStorage no está disponible en un iframe sandboxeado:
+//        en ese caso los datos viven mientras la página esté abierta) ======
+function guardar() {
+  var st = document.getElementById('saveStatus');
+  try {
+    localStorage.setItem('cashflow-estado', JSON.stringify({
+      units: estado.units, currency: estado.currency, viewMode: estado.viewMode
+    }));
+    st.textContent = '✓ Guardado';
+  } catch (e) {
+    st.textContent = '✓ En memoria';
+    st.title = 'El entorno no permite almacenamiento persistente: los datos se conservan mientras esta página esté abierta.';
+  }
+  setTimeout(function(){ st.textContent = ''; }, 2500);
+}
+function cargar() {
+  try {
+    var crudo = localStorage.getItem('cashflow-estado');
+    if (crudo) {
+      var g = JSON.parse(crudo);
+      if (g.units && g.units.length) estado.units = g.units;
+      if (g.currency) estado.currency = g.currency;
+      if (g.viewMode) estado.viewMode = g.viewMode;
+    }
+  } catch (e) { /* sin almacenamiento persistente */ }
+  document.getElementById('moneda').value = estado.currency;
+  actualizarBotonesVista();
+}
+
+// ====== Utilidades ======
+function esc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function fmt(v) {
+  return new Intl.NumberFormat('es-PY', {style:'currency', currency: estado.currency, minimumFractionDigits: 0}).format(Number(v) || 0);
+}
+function fmtCorto(v) {
+  var abs = Math.abs(v);
+  if (abs >= 1e9) return (v/1e9).toFixed(1).replace(/\.0$/,'') + ' mil M';
+  if (abs >= 1e6) return (v/1e6).toFixed(1).replace(/\.0$/,'') + ' M';
+  if (abs >= 1e3) return (v/1e3).toFixed(0) + ' K';
+  return String(Math.round(v));
+}
+function totalEgresos(exp) {
+  var s = 0; for (var k in exp) s += Number(exp[k]) || 0; return s;
+}
+function unidadPorId(id) {
+  for (var i = 0; i < estado.units.length; i++) if (estado.units[i].id === id) return estado.units[i];
+  return null;
+}
+
+// ====== Análisis ======
+function analizar(unit) {
+  var bal = Number(unit.capital) || 0, tInc = 0, tExp = 0;
+  var expCat = {op:0, per:0, mkt:0, tax:0, fin:0, oth:0};
+  var flows = unit.periods.map(function(p) {
+    var inc = Number(p.income) || 0, texp = totalEgresos(p.exp), net = inc - texp;
+    tInc += inc; tExp += texp; bal += net;
+    for (var k in expCat) expCat[k] += Number(p.exp[k]) || 0;
+    return {period: p.name, income: inc, expenses: texp, net: net, balance: bal, pos: net >= 0};
+  });
+  var n = unit.periods.length || 1;
+  var final = (Number(unit.capital) || 0) + tInc - tExp;
+  var avgExp = tExp / n;
+  return {
+    flows: flows, tInc: tInc, tExp: tExp, expCat: expCat, net: tInc - tExp, final: final,
+    avgInc: tInc / n, avgExp: avgExp,
+    runway: (final > 0 && avgExp > 0) ? final / avgExp : 0,
+    posMonths: flows.filter(function(f){ return f.pos; }).length,
+    negMonths: flows.length - flows.filter(function(f){ return f.pos; }).length
+  };
+}
+
+function analisisConsolidado() {
+  var totalCap = estado.units.reduce(function(s,u){ return s + (Number(u.capital)||0); }, 0);
+  var nombres = [];
+  estado.units.forEach(function(u){ u.periods.forEach(function(p){
+    if (nombres.indexOf(p.name) < 0) nombres.push(p.name);
+  }); });
+
+  var bal = totalCap, tInc = 0, tExp = 0;
+  var expCat = {op:0, per:0, mkt:0, tax:0, fin:0, oth:0};
+  var flows = nombres.map(function(pn) {
+    var inc = 0, exp = 0;
+    estado.units.forEach(function(u) {
+      u.periods.forEach(function(p) {
+        if (p.name !== pn) return;
+        inc += Number(p.income) || 0;
+        exp += totalEgresos(p.exp);
+        for (var k in expCat) expCat[k] += Number(p.exp[k]) || 0;
+      });
+    });
+    var net = inc - exp;
+    tInc += inc; tExp += exp; bal += net;
+    return {period: pn, income: inc, expenses: exp, net: net, balance: bal, pos: net >= 0};
+  });
+
+  var n = flows.length || 1;
+  var net = tInc - tExp, final = totalCap + net, avgExp = tExp / n;
+  var estacionalidad = MESES.map(function(mes) {
+    var inc = 0, exp = 0;
+    estado.units.forEach(function(u){ u.periods.forEach(function(p){
+      if (p.month === mes || p.name === mes) { inc += Number(p.income)||0; exp += totalEgresos(p.exp); }
+    }); });
+    return {month: mes, ingresos: inc, egresos: exp, neto: inc - exp};
+  });
+
+  return {
+    flows: flows, tInc: tInc, tExp: tExp, expCat: expCat, net: net, final: final, totalCap: totalCap,
+    avgInc: tInc / n, avgExp: avgExp,
+    runway: (final > 0 && avgExp > 0) ? final / avgExp : 0,
+    posMonths: flows.filter(function(f){ return f.pos; }).length,
+    negMonths: flows.length - flows.filter(function(f){ return f.pos; }).length,
+    roi: totalCap > 0 ? net / totalCap * 100 : 0,
+    profitMargin: tInc > 0 ? net / tInc * 100 : 0,
+    breakEven: avgExp, burnRate: avgExp,
+    cashRatio: avgExp > 0 ? final / avgExp : 0,
+    trend: flows.length > 1 ? flows[flows.length-1].net - flows[0].net : 0,
+    seasonalityData: estacionalidad
+  };
+}
+
+// ====== Acciones ======
+function cambiarPestana(cual) {
+  document.getElementById('tabDatos').className = 'pestana' + (cual === 'datos' ? ' activa' : '');
+  document.getElementById('tabIndicadores').className = 'pestana' + (cual === 'indicadores' ? ' activa' : '');
+  document.getElementById('contenidoDatos').classList.toggle('oculto', cual !== 'datos');
+  document.getElementById('contenidoIndicadores').classList.toggle('oculto', cual !== 'indicadores');
+  if (cual === 'indicadores') dibujarIndicadores();
+}
+function cambiarMoneda() {
+  estado.currency = document.getElementById('moneda').value;
+  render(); dibujarIndicadores();
+}
+function cambiarVista(modo) {
+  estado.viewMode = modo;
+  actualizarBotonesVista();
+  render();
+}
+function actualizarBotonesVista() {
+  document.getElementById('btnMensual').className = 'btn-vista' + (estado.viewMode === 'monthly' ? ' activa' : '');
+  document.getElementById('btnSemanal').className = 'btn-vista' + (estado.viewMode === 'weekly' ? ' activa' : '');
+}
+function agregarUnidad() {
+  var id = Math.max.apply(null, estado.units.map(function(u){ return u.id; })) + 1;
+  estado.units.push(nuevaUnidad(id, 'Unidad ' + id));
+  estado.activeUnit = id;
+  estado.consolidated = false;
+  render();
+}
+function borrarUnidad(id) {
+  if (estado.units.length <= 1) return;
+  estado.units = estado.units.filter(function(u){ return u.id !== id; });
+  if (estado.activeUnit === id) estado.activeUnit = estado.units[0].id;
+  render();
+}
+function elegirUnidad(id) { estado.activeUnit = id; estado.consolidated = false; render(); }
+function elegirConsolidado() { estado.consolidated = true; render(); }
+function agregarPeriodo(unitId) {
+  var u = unidadPorId(unitId);
+  var p = nuevoPeriodo(MESES[u.periods.length % 12]);
+  if (estado.viewMode === 'weekly') { p.name = p.month + ' - Semana ' + p.week; }
+  u.periods.push(p);
+  render();
+}
+function borrarPeriodo(unitId, pId) {
+  var u = unidadPorId(unitId);
+  if (u.periods.length <= 1) return;
+  u.periods = u.periods.filter(function(p){ return p.id !== pId; });
+  render();
+}
+function alternarDesglose(pId) { estado.expanded = estado.expanded === pId ? null : pId; render(); }
+
+// Los oninput actualizan solo el estado (sin re-render, para no perder el foco);
+// el onchange (al salir del campo) re-renderiza y refresca los totales.
+function campoUnidad(unitId, campo, valor, rerender) {
+  var u = unidadPorId(unitId);
+  if (campo === 'capital') {
+    var n = valor === '' ? 0 : Number(valor);
+    if (!isNaN(n)) u.capital = n;
+  } else u[campo] = valor;
+  if (rerender) render();
+}
+function campoPeriodo(unitId, pId, campo, valor, rerender) {
+  var u = unidadPorId(unitId);
+  var p = u.periods.filter(function(x){ return x.id === pId; })[0];
+  if (!p) return;
+  if (campo === 'income') {
+    var n = valor === '' ? 0 : Number(valor);
+    if (!isNaN(n)) p.income = n;
+  } else {
+    p[campo] = valor;
+    if (campo === 'month' || campo === 'week') {
+      p.name = estado.viewMode === 'weekly' ? (p.month + ' - Semana ' + p.week) : p.month;
+    }
+    if (campo === 'name') p.month = valor;
+  }
+  if (rerender) render();
+}
+function campoEgreso(unitId, pId, cat, valor, rerender) {
+  var u = unidadPorId(unitId);
+  var p = u.periods.filter(function(x){ return x.id === pId; })[0];
+  var n = valor === '' ? 0 : Number(valor);
+  if (p && !isNaN(n)) p.exp[cat] = n;
+  if (rerender) render();
+}
+function soloNumeros(ev) {
+  var v = ev.target.value;
+  if (v !== '' && !/^\d*\.?\d*$/.test(v)) ev.target.value = v.replace(/[^\d.]/g, '');
+}
+
+// ====== Render: pestañas de unidades ======
+function renderPestanasUnidades() {
+  var html = '<button class="chip' + (estado.consolidated ? ' activa-verde' : '') + '" onclick="elegirConsolidado()">📊 Consolidado</button>';
+  estado.units.forEach(function(u) {
+    var activa = !estado.consolidated && estado.activeUnit === u.id;
+    html += '<div class="chip-grupo">' +
+      '<button class="chip' + (estado.units.length > 1 ? ' izq' : '') + (activa ? ' activa' : '') + '" onclick="elegirUnidad(' + u.id + ')">' + esc(u.name) + '</button>' +
+      (estado.units.length > 1 ? '<button class="chip-borrar" onclick="borrarUnidad(' + u.id + ')" title="Eliminar unidad">🗑</button>' : '') +
+      '</div>';
+  });
+  document.getElementById('pestanasUnidades').innerHTML = html;
+}
+
+// ====== Render: tabla de flujo ======
+function tablaFlujo(flows, etiqueta, encVerde) {
+  var filas = flows.map(function(f) {
+    return '<tr><td>' + esc(f.period) + '</td>' +
+      '<td class="monto-verde">' + fmt(f.income) + '</td>' +
+      '<td class="monto-rojo">' + fmt(f.expenses) + '</td>' +
+      '<td class="' + (f.pos ? 'monto-verde' : 'monto-rojo') + '">' + fmt(f.net) + '</td>' +
+      '<td class="' + (f.balance >= 0 ? 'monto-azul' : 'monto-rojo') + '">' + fmt(f.balance) + '</td></tr>';
+  }).join('');
+  return '<div class="tabla-scroll"><table><thead' + (encVerde ? ' class="verde"' : '') + '><tr>' +
+    '<th>' + etiqueta + '</th><th>Ingresos</th><th>Egresos</th><th>Neto</th><th>Saldo</th>' +
+    '</tr></thead><tbody>' + filas + '</tbody></table></div>';
+}
+
+function filasResumen(capital, d, tituloCapital) {
+  return '<div class="fila azul"><span>' + tituloCapital + ':</span><span class="monto-azul">' + fmt(capital) + '</span></div>' +
+    '<div class="fila verde"><span>Ingresos:</span><span class="monto-verde">' + fmt(d.tInc) + '</span></div>' +
+    '<div class="fila roja"><span>Egresos:</span><span class="monto-rojo">' + fmt(d.tExp) + '</span></div>' +
+    '<div class="fila morada"><span>Saldo Final:</span><span class="' + (d.final >= 0 ? 'monto-verde' : 'monto-rojo') + '" style="font-size:17px">' + fmt(d.final) + '</span></div>';
+}
+function filasEgresos(expCat) {
+  var html = '';
+  for (var k in CAT_EGRESOS) {
+    html += '<div class="fila gris"><span>' + CAT_EGRESOS[k] + ':</span><span class="monto-neutro">' + fmt(expCat[k]) + '</span></div>';
+  }
+  return html;
+}
+
+// ====== Render: contenido de unidad ======
+function renderContenidoUnidad() {
+  var cont = document.getElementById('contenidoUnidad');
+  if (estado.consolidated) { cont.innerHTML = htmlConsolidado(); return; }
+  var u = unidadPorId(estado.activeUnit);
+  if (!u) { cont.innerHTML = ''; return; }
+  var d = analizar(u);
+  var etiqueta = estado.viewMode === 'monthly' ? 'Mes' : 'Semana';
+
+  var periodos = u.periods.map(function(p) {
+    var opcionesMes = MESES.map(function(m){
+      return '<option value="' + m + '"' + ((p.month || p.name) === m ? ' selected' : '') + '>' + m + '</option>';
+    }).join('');
+    var selMes = estado.viewMode === 'weekly'
+      ? '<div class="campo-mini"><label>Mes</label><select onchange="campoPeriodo(' + u.id + ',' + p.id + ',\'month\',this.value,true)">' + opcionesMes + '</select></div>' +
+        '<div class="campo-mini"><label>Semana</label><input type="text" value="' + esc(p.week || '1') + '" onchange="campoPeriodo(' + u.id + ',' + p.id + ',\'week\',this.value,true)" placeholder="Ej: 1, 2, 3..."></div>'
+      : '<div class="campo-mini"><label>Mes</label><select onchange="campoPeriodo(' + u.id + ',' + p.id + ',\'name\',this.value,true)">' + opcionesMes + '</select></div>';
+
+    var desglose = '';
+    if (estado.expanded === p.id) {
+      var campos = '';
+      for (var k in CAT_EGRESOS) {
+        campos += '<div class="campo-mini"><label>' + CAT_EGRESOS[k] + '</label>' +
+          '<input type="text" inputmode="numeric" value="' + esc(p.exp[k]) + '" oninput="soloNumeros(event); campoEgreso(' + u.id + ',' + p.id + ',\'' + k + '\',this.value,false)" onchange="campoEgreso(' + u.id + ',' + p.id + ',\'' + k + '\',this.value,true)"></div>';
+      }
+      desglose = '<div class="desglose"><h4 class="seccion" style="font-size:12px">Desglose de Egresos</h4><div class="grid3">' + campos + '</div></div>';
+    }
+
+    return '<div class="periodo">' +
+      '<div class="' + (estado.viewMode === 'weekly' ? 'grid5' : 'grid4') + '">' +
+        selMes +
+        '<div class="campo-mini"><label>Ingresos</label><input type="text" inputmode="numeric" value="' + esc(p.income) + '" oninput="soloNumeros(event); campoPeriodo(' + u.id + ',' + p.id + ',\'income\',this.value,false)" onchange="campoPeriodo(' + u.id + ',' + p.id + ',\'income\',this.value,true)"></div>' +
+        '<div class="campo-mini"><label>Egresos</label><div class="celda-egresos">' + fmt(totalEgresos(p.exp)) + '</div></div>' +
+        '<div class="fila-acciones">' +
+          '<button class="boton mini" style="flex:1" onclick="alternarDesglose(' + p.id + ')">' + (estado.expanded === p.id ? 'Ocultar' : 'Desglosar') + '</button>' +
+          '<button class="boton rojo mini" onclick="borrarPeriodo(' + u.id + ',' + p.id + ')"' + (u.periods.length === 1 ? ' disabled' : '') + '>🗑</button>' +
+        '</div>' +
+      '</div>' +
+      (estado.viewMode === 'weekly' ? '<div class="etiqueta-periodo"><b>Período:</b> ' + esc(p.month) + ' - Semana ' + esc(p.week) + '</div>' : '') +
+      desglose +
+      '<div style="margin-top:8px" class="campo-mini"><label>Notas</label><input type="text" value="' + esc(p.notes) + '" oninput="campoPeriodo(' + u.id + ',' + p.id + ',\'notes\',this.value,false)" placeholder="Comentarios adicionales..."></div>' +
+      '</div>';
+  }).join('');
+
+  cont.innerHTML =
+    '<div class="tarjeta"><div class="grid2">' +
+      '<div><label>Nombre</label><input type="text" value="' + esc(u.name) + '" oninput="campoUnidad(' + u.id + ',\'name\',this.value,false)" onchange="campoUnidad(' + u.id + ',\'name\',this.value,true)"></div>' +
+      '<div><label>Capital Inicial</label><input type="text" inputmode="numeric" value="' + esc(u.capital) + '" oninput="soloNumeros(event); campoUnidad(' + u.id + ',\'capital\',this.value,false)" onchange="campoUnidad(' + u.id + ',\'capital\',this.value,true)"></div>' +
+    '</div></div>' +
+
+    '<div class="tarjeta">' +
+      '<div class="encabezado"><h3>' + (estado.viewMode === 'monthly' ? 'Meses' : 'Semanas') + '</h3>' +
+      '<button class="boton mini" onclick="agregarPeriodo(' + u.id + ')">＋ Agregar ' + etiqueta + '</button></div>' +
+      periodos +
+    '</div>' +
+
+    '<div class="grid2">' +
+      '<div class="tarjeta"><h3>Resumen</h3>' + filasResumen(u.capital, d, 'Capital') + '</div>' +
+      '<div class="tarjeta"><h3>Egresos</h3>' + filasEgresos(d.expCat) + '</div>' +
+    '</div>' +
+
+    '<div class="tarjeta"><h3>Flujo ' + (estado.viewMode === 'monthly' ? 'Mensual' : 'Semanal') + '</h3>' +
+      tablaFlujo(d.flows, etiqueta, false) + '</div>';
+}
+
+// ====== Render: consolidado ======
+function htmlConsolidado() {
+  var d = analisisConsolidado();
+  var etiqueta = estado.viewMode === 'monthly' ? 'Mes' : 'Semana';
+
+  var porUnidad = estado.units.map(function(u) {
+    var a = analizar(u);
+    return '<div class="kpi azul"><h4 class="seccion" style="margin-bottom:6px">' + esc(u.name) + '</h4>' +
+      '<div class="fila" style="padding:2px 0;font-size:12px"><span>Capital:</span><span class="monto-neutro">' + fmt(u.capital) + '</span></div>' +
+      '<div class="fila" style="padding:2px 0;font-size:12px"><span>Saldo:</span><span class="' + (a.final >= 0 ? 'monto-verde' : 'monto-rojo') + '">' + fmt(a.final) + '</span></div>' +
+      '</div>';
+  }).join('');
+
+  return '<div class="tarjeta"><h3>📊 Resumen por Unidad</h3><div class="grid4">' + porUnidad + '</div></div>' +
+    '<div class="grid2">' +
+      '<div class="tarjeta"><h3>Resumen Consolidado</h3>' + filasResumen(d.totalCap, d, 'Capital Total') + '</div>' +
+      '<div class="tarjeta"><h3>Egresos por Categoría</h3>' + filasEgresos(d.expCat) + '</div>' +
+    '</div>' +
+    '<div class="tarjeta"><h3>Indicadores</h3><div class="grid3">' +
+      '<div class="fila gris" style="display:block"><span class="nota">Prom. Ingresos:</span><div class="monto-neutro">' + fmt(d.avgInc) + '</div></div>' +
+      '<div class="fila gris" style="display:block"><span class="nota">Prom. Egresos:</span><div class="monto-neutro">' + fmt(d.avgExp) + '</div></div>' +
+      '<div class="fila" style="display:block;background:#fefce8"><span class="nota">Runway:</span><div class="monto-neutro" style="color:#a16207">' +
+        (d.runway > 0 ? d.runway.toFixed(1) : 'N/A') + ' ' + (estado.viewMode === 'monthly' ? 'meses' : 'semanas') + '</div></div>' +
+    '</div></div>' +
+    '<div class="tarjeta"><h3>Flujo ' + (estado.viewMode === 'monthly' ? 'Mensual' : 'Semanal') + ' Consolidado</h3>' +
+      tablaFlujo(d.flows, etiqueta, true) + '</div>';
+}
+
+// ====== Render: indicadores ======
+function dibujarIndicadores() {
+  var cont = document.getElementById('contenidoIndicadores');
+  if (cont.classList.contains('oculto')) return;
+  var d = analisisConsolidado();
+
+  var mejor = d.seasonalityData.reduce(function(a,b){ return b.neto > a.neto ? b : a; });
+  var peor  = d.seasonalityData.reduce(function(a,b){ return b.neto < a.neto ? b : a; });
+  var promedio = d.seasonalityData.reduce(function(s,x){ return s + x.neto; }, 0) / 12;
+  var totalPeriodos = d.posMonths + d.negMonths;
+  var salud = totalPeriodos > 0 ? d.posMonths / totalPeriodos * 100 : 0;
+
+  function kpi(clase, nombre, valor, colorValor, nota) {
+    return '<div class="kpi ' + clase + '"><div class="kpi-nombre">' + nombre + '</div>' +
+      '<div class="kpi-valor" style="color:' + colorValor + '">' + valor + '</div>' +
+      '<div class="kpi-nota">' + nota + '</div></div>';
+  }
+  var vRoi = d.roi >= 0 ? 'var(--verde)' : 'var(--rojo)';
+  var vMargen = d.profitMargin >= 0 ? 'var(--verde)' : 'var(--rojo)';
+
+  var barrasDistribucion = '', filasDistribucion = '';
+  for (var k in CAT_EGRESOS) {
+    var pct = d.tExp > 0 ? d.expCat[k] / d.tExp * 100 : 0;
+    barrasDistribucion += '<div style="margin-bottom:14px">' +
+      '<div class="fila" style="padding:0 0 4px"><span style="font-weight:600;font-size:13px">' + CAT_EGRESOS[k] + '</span>' +
+      '<span style="font-weight:700;font-size:13px;color:var(--primario)">' + pct.toFixed(1) + '%</span></div>' +
+      '<div class="barra-fondo"><div class="barra-relleno" style="width:' + pct.toFixed(1) + '%"></div></div></div>';
+    filasDistribucion += '<div class="fila gris"><span style="font-weight:600">' + CAT_EGRESOS[k] + ':</span><span class="monto-neutro">' + fmt(d.expCat[k]) + '</span></div>';
+  }
+  filasDistribucion += '<div class="fila" style="background:#eef2ff;border:2px solid #c7d2fe"><span style="font-weight:700">TOTAL:</span><span class="monto-neutro" style="color:var(--primario);font-size:16px">' + fmt(d.tExp) + '</span></div>';
+
+  cont.innerHTML =
+    '<div class="tarjeta">' +
+      '<h3 style="font-size:21px;margin-bottom:20px">🎯 Indicadores Financieros Consolidados</h3>' +
+      '<div class="grid3" style="margin-bottom:20px">' +
+        kpi('azul', 'ROI (Retorno sobre Inversión)', d.roi.toFixed(2) + '%', vRoi, 'Rentabilidad del capital invertido') +
+        kpi('verde', 'Margen de Ganancia', d.profitMargin.toFixed(2) + '%', vMargen, 'Ganancia neta sobre ingresos') +
+        kpi('amarillo', 'Burn Rate', fmt(d.burnRate), '#c2570c', 'Gasto promedio por período') +
+        kpi('morado', 'Punto de Equilibrio', fmt(d.breakEven), '#7c3aed', 'Ingresos necesarios para cubrir gastos') +
+        kpi('indigo', 'Runway (Pista)', d.runway > 0 ? d.runway.toFixed(1) : 'N/A', 'var(--primario)', 'Períodos antes de quedarse sin efectivo') +
+        kpi('rosa', 'Ratio de Efectivo', d.cashRatio.toFixed(2) + 'x', '#db2777', 'Veces que el saldo cubre gastos') +
+      '</div>' +
+      '<div class="grid2">' +
+        '<div class="fila gris" style="display:block;padding:16px"><h4 class="seccion">Análisis de Tendencia</h4>' +
+          '<div style="font-size:19px;font-weight:700;color:' + (d.trend >= 0 ? 'var(--verde)' : 'var(--rojo)') + '">' +
+            (d.trend >= 0 ? '📈 Tendencia Positiva' : '📉 Tendencia Negativa') + '</div>' +
+          '<div class="nota" style="font-size:13px">Cambio: ' + fmt(Math.abs(d.trend)) + '</div></div>' +
+        '<div class="fila gris" style="display:block;padding:16px"><h4 class="seccion">Salud Financiera</h4>' +
+          '<div class="fila" style="padding:2px 0"><span>Períodos Positivos:</span><span class="monto-verde" style="font-size:17px">' + d.posMonths + '</span></div>' +
+          '<div class="fila" style="padding:2px 0"><span>Períodos Negativos:</span><span class="monto-rojo" style="font-size:17px">' + d.negMonths + '</span></div>' +
+          '<div class="barra-fondo alta" style="margin-top:8px"><div class="barra-relleno verde" style="width:' + salud.toFixed(0) + '%">' + salud.toFixed(0) + '%</div></div>' +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+
+    '<div class="tarjeta"><h3 style="font-size:18px">📊 Distribución de Gastos</h3>' +
+      '<div class="grid2"><div>' + barrasDistribucion + '</div><div>' + filasDistribucion + '</div></div></div>' +
+
+    '<div class="tarjeta"><h3 style="font-size:18px">📈 Análisis de Estacionalidad por Mes</h3>' +
+      '<p class="nota" style="margin-bottom:12px">Ingresos y egresos a lo largo de los meses del año, para identificar patrones estacionales en el flujo de caja.</p>' +
+      '<div class="leyenda">' +
+        '<span><i class="muestra" style="background:' + COLORES.ingresos + '"></i>Ingresos</span>' +
+        '<span><i class="muestra" style="background:' + COLORES.egresos + '"></i>Egresos</span>' +
+        '<span><i class="muestra" style="background:' + COLORES.neto + '"></i>Neto</span>' +
+      '</div>' +
+      '<div id="graficoWrap">' + svgEstacionalidad(d.seasonalityData) + '<div id="tooltip" class="tooltip oculto"></div></div>' +
+      '<div class="grid3" style="margin-top:20px">' +
+        '<div class="kpi verde" style="padding:12px"><div class="kpi-nombre">Mejor Mes (Neto)</div><div class="monto-verde" style="font-size:16px">' + mejor.month + '</div><div style="font-size:13px">' + fmt(mejor.neto) + '</div></div>' +
+        '<div class="kpi" style="padding:12px;background:#fef2f2;border-color:#fecaca"><div class="kpi-nombre">Peor Mes (Neto)</div><div class="monto-rojo" style="font-size:16px">' + peor.month + '</div><div style="font-size:13px">' + fmt(peor.neto) + '</div></div>' +
+        '<div class="kpi azul" style="padding:12px"><div class="kpi-nombre">Promedio Mensual (Neto)</div><div class="monto-azul" style="font-size:16px">' + fmt(promedio) + '</div></div>' +
+      '</div>' +
+    '</div>';
+
+  activarTooltip(d.seasonalityData);
+}
+
+// ====== Gráfico SVG de estacionalidad (sin librerías) ======
+function svgEstacionalidad(datos) {
+  var W = 960, H = 380, m = {arriba: 16, derecha: 12, abajo: 56, izquierda: 64};
+  var aw = W - m.izquierda - m.derecha, ah = H - m.arriba - m.abajo;
+
+  var max = 0, min = 0;
+  datos.forEach(function(x) {
+    max = Math.max(max, x.ingresos, x.egresos, x.neto);
+    min = Math.min(min, x.neto);
+  });
+  if (max === 0 && min === 0) max = 1;
+  // escala "linda": redondear el paso a 1/2/5 x 10^n
+  var rango = max - min, pasoCrudo = rango / 5;
+  var pot = Math.pow(10, Math.floor(Math.log(pasoCrudo) / Math.LN10));
+  var paso = [1, 2, 5, 10].map(function(f){ return f * pot; }).filter(function(s){ return s >= pasoCrudo; })[0] || pot * 10;
+  var yMin = Math.floor(min / paso) * paso, yMax = Math.ceil(max / paso) * paso;
+  if (yMax === yMin) yMax = yMin + paso;
+  function y(v) { return m.arriba + ah - (v - yMin) / (yMax - yMin) * ah; }
+  var y0 = y(0);
+
+  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Gráfico de barras: ingresos, egresos y neto por mes">';
+
+  // grilla + etiquetas del eje Y (recesivas)
+  for (var t = yMin; t <= yMax + paso / 2; t += paso) {
+    var yt = y(t);
+    svg += '<line x1="' + m.izquierda + '" x2="' + (W - m.derecha) + '" y1="' + yt + '" y2="' + yt + '" stroke="#eceef1" stroke-width="1"/>';
+    svg += '<text x="' + (m.izquierda - 8) + '" y="' + (yt + 4) + '" text-anchor="end" font-size="11" fill="#9ca3af">' + fmtCorto(t) + '</text>';
+  }
+
+  var anchoGrupo = aw / 12, anchoBarra = Math.min(14, (anchoGrupo - 14) / 3);
+  var series = ['ingresos', 'egresos', 'neto'];
+
+  datos.forEach(function(x, i) {
+    var x0 = m.izquierda + i * anchoGrupo + (anchoGrupo - anchoBarra * 3 - 4) / 2;
+    series.forEach(function(s, j) {
+      var v = x[s];
+      var xi = x0 + j * (anchoBarra + 2);   /* separación de 2px entre barras */
+      var alto = Math.abs(y(v) - y0);
+      var yi = v >= 0 ? y(v) : y0;
+      if (alto < 0.5 && v !== 0) alto = 1;
+      /* extremo redondeado (4px) solo en el lado del dato, base recta en el eje */
+      var r = Math.min(4, anchoBarra / 2, alto);
+      var esconderRedondeo = v >= 0
+        ? 'M' + xi + ',' + (yi + alto) + ' v' + (-(alto - r)) + ' q0,-' + r + ' ' + r + ',-' + r + ' h' + (anchoBarra - 2 * r) + ' q' + r + ',0 ' + r + ',' + r + ' v' + (alto - r) + ' z'
+        : 'M' + xi + ',' + yi + ' v' + (alto - r) + ' q0,' + r + ' ' + r + ',' + r + ' h' + (anchoBarra - 2 * r) + ' q' + r + ',0 ' + r + ',-' + r + ' v' + (-(alto - r)) + ' z';
+      if (alto > 0) svg += '<path d="' + esconderRedondeo + '" fill="' + COLORES[s] + '"/>';
+    });
+    // etiqueta del mes
+    var cx = m.izquierda + i * anchoGrupo + anchoGrupo / 2;
+    svg += '<text x="' + cx + '" y="' + (H - m.abajo + 18) + '" text-anchor="middle" font-size="11" fill="#6b7280" transform="rotate(-38 ' + cx + ' ' + (H - m.abajo + 18) + ')">' + x.month.slice(0, 3) + '</text>';
+    // zona de hover (más grande que las marcas)
+    svg += '<rect class="zona-hover" data-mes="' + i + '" x="' + (m.izquierda + i * anchoGrupo) + '" y="' + m.arriba + '" width="' + anchoGrupo + '" height="' + ah + '" fill="transparent"/>';
+  });
+
+  // línea de base (eje cero)
+  svg += '<line x1="' + m.izquierda + '" x2="' + (W - m.derecha) + '" y1="' + y0 + '" y2="' + y0 + '" stroke="#c9ced6" stroke-width="1.5"/>';
+  svg += '</svg>';
+  return svg;
+}
+
+function activarTooltip(datos) {
+  var wrap = document.getElementById('graficoWrap');
+  var tip = document.getElementById('tooltip');
+  if (!wrap || !tip) return;
+  wrap.addEventListener('mousemove', function(ev) {
+    var objetivo = ev.target.closest ? ev.target.closest('.zona-hover') : null;
+    if (!objetivo) { tip.classList.add('oculto'); return; }
+    var d = datos[Number(objetivo.getAttribute('data-mes'))];
+    tip.innerHTML = '<b>' + d.month + '</b>' +
+      '<div class="tt-fila"><span><i class="muestra" style="background:' + COLORES.ingresos + ';width:9px;height:9px"></i> Ingresos</span><span>' + fmt(d.ingresos) + '</span></div>' +
+      '<div class="tt-fila"><span><i class="muestra" style="background:' + COLORES.egresos + ';width:9px;height:9px"></i> Egresos</span><span>' + fmt(d.egresos) + '</span></div>' +
+      '<div class="tt-fila"><span><i class="muestra" style="background:' + COLORES.neto + ';width:9px;height:9px"></i> Neto</span><span>' + fmt(d.neto) + '</span></div>';
+    tip.classList.remove('oculto');
+    var caja = wrap.getBoundingClientRect();
+    var x = ev.clientX - caja.left + 14, ty = ev.clientY - caja.top - 10;
+    if (x + 180 > caja.width) x -= 200;
+    tip.style.left = x + 'px';
+    tip.style.top = ty + 'px';
+  });
+  wrap.addEventListener('mouseleave', function(){ tip.classList.add('oculto'); });
+}
+
+// ====== Render principal ======
+function render() {
+  renderPestanasUnidades();
+  renderContenidoUnidad();
+  dibujarIndicadores();
+}
+
+cargar();
+render();
+</script>
+</body>
+</html>

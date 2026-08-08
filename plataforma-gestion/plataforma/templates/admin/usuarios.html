@@ -8,12 +8,13 @@
   </div>
   <div class="tabla-scroll">
   <table>
-    <thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Plan</th><th>Estado</th><th></th></tr></thead>
+    <thead><tr><th>Nombre</th><th>Correo</th><th>Organización</th><th>Rol</th><th>Plan</th><th>Estado</th><th></th></tr></thead>
     <tbody>
     {% for u in usuarios %}
       <tr>
         <td>{{ u.nombre }}</td>
         <td>{{ u.email }}</td>
+        <td>{{ u.organizacion_nombre or '—' }}</td>
         <td>{{ 'Administrador' if u.rol == 'admin' else 'Cliente' }}</td>
         <td>{{ u.plan_nombre or '—' }}</td>
         <td>{% if u.activo %}<span class="estado entregado">Activo</span>{% else %}<span class="estado nuevo">Inactivo</span>{% endif %}</td>

@@ -11,14 +11,21 @@ from flask import current_app, g
 from werkzeug.security import generate_password_hash
 
 ESQUEMA = """
+-- Organización madre: varios usuarios comparten los mismos datos de módulos.
+CREATE TABLE IF NOT EXISTS organizaciones (
+    id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    nombre TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS usuarios (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    email         TEXT NOT NULL UNIQUE,
-    nombre        TEXT NOT NULL,
-    password_hash TEXT NOT NULL,
-    rol           TEXT NOT NULL DEFAULT 'cliente',   -- 'admin' | 'cliente'
-    plan_id       INTEGER REFERENCES planes(id),
-    activo        INTEGER NOT NULL DEFAULT 1
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    email           TEXT NOT NULL UNIQUE,
+    nombre          TEXT NOT NULL,
+    password_hash   TEXT NOT NULL,
+    rol             TEXT NOT NULL DEFAULT 'cliente', -- 'admin' | 'cliente'
+    plan_id         INTEGER REFERENCES planes(id),
+    organizacion_id INTEGER REFERENCES organizaciones(id),
+    activo          INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS planes (
@@ -45,11 +52,44 @@ CREATE TABLE IF NOT EXISTS usuario_modulos (
     PRIMARY KEY (usuario_id, modulo_id)
 );
 
--- ---- Datos de los módulos de ejemplo (cada fila pertenece a un usuario) ----
+-- Artifacts: código HTML/JS que el admin asigna a un módulo y se ejecuta ahí.
+CREATE TABLE IF NOT EXISTS modulo_artifacts (
+    modulo_id   TEXT PRIMARY KEY,
+    titulo      TEXT NOT NULL DEFAULT 'Artifact',
+    codigo      TEXT NOT NULL,
+    actualizado TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Módulos personalizados: creados por el admin desde el panel, sin programar.
+-- Su contenido es el artifact asignado en modulo_artifacts.
+CREATE TABLE IF NOT EXISTS modulos_personalizados (
+    id               TEXT PRIMARY KEY,               -- ej. 'herramientas.calculadora'
+    nombre           TEXT NOT NULL,
+    descripcion      TEXT NOT NULL DEFAULT '',
+    icono            TEXT NOT NULL DEFAULT '🧩',
+    categoria_clave  TEXT NOT NULL,
+    categoria_nombre TEXT NOT NULL,
+    categoria_icono  TEXT NOT NULL DEFAULT '📁',
+    orden            INTEGER NOT NULL DEFAULT 50
+);
+
+-- Registro de auditoría: quién hizo qué, dentro de cada organización.
+CREATE TABLE IF NOT EXISTS auditoria (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    organizacion_id INTEGER REFERENCES organizaciones(id) ON DELETE CASCADE,
+    usuario_id      INTEGER,
+    usuario_nombre  TEXT NOT NULL,
+    fecha           TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    accion          TEXT NOT NULL,
+    detalle         TEXT NOT NULL DEFAULT ''
+);
+
+-- ---- Datos de los módulos de ejemplo ----
+-- Cada fila pertenece a una ORGANIZACIÓN: todos sus usuarios ven lo mismo.
 
 CREATE TABLE IF NOT EXISTS flujo_movimientos (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    organizacion_id INTEGER NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
     fecha      TEXT NOT NULL,                        -- YYYY-MM-DD
     tipo       TEXT NOT NULL,                        -- 'ingreso' | 'egreso'
     categoria  TEXT NOT NULL DEFAULT 'General',
@@ -58,8 +98,8 @@ CREATE TABLE IF NOT EXISTS flujo_movimientos (
 );
 
 CREATE TABLE IF NOT EXISTS presupuesto_rubros (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    usuario_id    INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    organizacion_id INTEGER NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
     anio          INTEGER NOT NULL,
     rubro         TEXT NOT NULL,
     presupuestado INTEGER NOT NULL DEFAULT 0,
@@ -67,8 +107,8 @@ CREATE TABLE IF NOT EXISTS presupuesto_rubros (
 );
 
 CREATE TABLE IF NOT EXISTS pedidos (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    organizacion_id INTEGER NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
     cliente    TEXT NOT NULL,
     fecha      TEXT NOT NULL,
     estado     TEXT NOT NULL DEFAULT 'nuevo',        -- nuevo|preparacion|enviado|entregado
@@ -86,6 +126,18 @@ def get_db():
     return g.db
 
 
+def auditar(accion, detalle=""):
+    """Registra una acción del usuario actual en el historial de su organización."""
+    if g.get("usuario") is None:
+        return
+    db = get_db()
+    db.execute(
+        "INSERT INTO auditoria (organizacion_id, usuario_id, usuario_nombre, accion, detalle)"
+        " VALUES (?,?,?,?,?)",
+        (g.usuario["organizacion_id"], g.usuario["id"], g.usuario["nombre"],
+         accion, detalle))
+
+
 def close_db(_exc=None):
     db = g.pop("db", None)
     if db is not None:
@@ -98,9 +150,35 @@ def init_app(app):
     with app.app_context():
         db = get_db()
         db.executescript(ESQUEMA)
+        _migrar(db)
         if db.execute("SELECT COUNT(*) c FROM usuarios").fetchone()["c"] == 0:
             _sembrar(db)
         db.commit()
+
+
+def _migrar(db):
+    """Actualiza bases creadas por versiones anteriores (datos por usuario).
+
+    Crea una organización por cada usuario existente y mueve los datos de los
+    módulos de usuario_id a organizacion_id.
+    """
+    columnas = {r["name"] for r in db.execute("PRAGMA table_info(usuarios)")}
+    if "organizacion_id" in columnas:
+        return
+    db.execute("ALTER TABLE usuarios ADD COLUMN organizacion_id INTEGER"
+               " REFERENCES organizaciones(id)")
+    for u in db.execute("SELECT id, nombre FROM usuarios").fetchall():
+        cur = db.execute("INSERT INTO organizaciones (nombre) VALUES (?)", (u["nombre"],))
+        db.execute("UPDATE usuarios SET organizacion_id=? WHERE id=?",
+                   (cur.lastrowid, u["id"]))
+    for tabla in ("flujo_movimientos", "presupuesto_rubros", "pedidos"):
+        cols_tabla = {r["name"] for r in db.execute(f"PRAGMA table_info({tabla})")}
+        if "usuario_id" not in cols_tabla:
+            continue
+        db.execute(f"ALTER TABLE {tabla} RENAME COLUMN usuario_id TO organizacion_id")
+        db.execute(
+            f"UPDATE {tabla} SET organizacion_id ="
+            f" (SELECT organizacion_id FROM usuarios WHERE usuarios.id = {tabla}.organizacion_id)")
 
 
 def _sembrar(db):
@@ -127,15 +205,29 @@ def _sembrar(db):
                        (cur.lastrowid, mid))
 
     plan_finanzas = db.execute("SELECT id FROM planes WHERE clave='finanzas'").fetchone()["id"]
+
+    org_admin = db.execute(
+        "INSERT INTO organizaciones (nombre) VALUES ('Administración')").lastrowid
+    org_demo = db.execute(
+        "INSERT INTO organizaciones (nombre) VALUES ('Empresa Demo S.A.')").lastrowid
+
     db.execute(
-        "INSERT INTO usuarios (email, nombre, password_hash, rol) VALUES (?,?,?,?)",
+        "INSERT INTO usuarios (email, nombre, password_hash, rol, organizacion_id)"
+        " VALUES (?,?,?,?,?)",
         ("admin@plataforma.com", "Administrador",
-         generate_password_hash("admin123"), "admin"))
-    cur = db.execute(
-        "INSERT INTO usuarios (email, nombre, password_hash, rol, plan_id) VALUES (?,?,?,?,?)",
-        ("demo@plataforma.com", "Empresa Demo S.A.",
-         generate_password_hash("demo123"), "cliente", plan_finanzas))
-    demo_id = cur.lastrowid
+         generate_password_hash("admin123"), "admin", org_admin))
+    # Dos usuarios en la misma organización: comparten todos los datos.
+    db.execute(
+        "INSERT INTO usuarios (email, nombre, password_hash, rol, plan_id, organizacion_id)"
+        " VALUES (?,?,?,?,?,?)",
+        ("demo@plataforma.com", "María Dueña",
+         generate_password_hash("demo123"), "cliente", plan_finanzas, org_demo))
+    db.execute(
+        "INSERT INTO usuarios (email, nombre, password_hash, rol, plan_id, organizacion_id)"
+        " VALUES (?,?,?,?,?,?)",
+        ("gerente@plataforma.com", "Juan Gerente",
+         generate_password_hash("gerente123"), "cliente", plan_finanzas, org_demo))
+    demo_id = org_demo
 
     movimientos = [
         ("2026-06-05", "ingreso", "Ventas", "Ventas mostrador junio", 48_500_000),
@@ -150,7 +242,7 @@ def _sembrar(db):
     ]
     for fecha, tipo, cat, desc, monto in movimientos:
         db.execute(
-            "INSERT INTO flujo_movimientos (usuario_id, fecha, tipo, categoria, descripcion, monto)"
+            "INSERT INTO flujo_movimientos (organizacion_id, fecha, tipo, categoria, descripcion, monto)"
             " VALUES (?,?,?,?,?,?)", (demo_id, fecha, tipo, cat, desc, monto))
 
     rubros = [
@@ -161,7 +253,7 @@ def _sembrar(db):
     ]
     for anio, rubro, pres, ejec in rubros:
         db.execute(
-            "INSERT INTO presupuesto_rubros (usuario_id, anio, rubro, presupuestado, ejecutado)"
+            "INSERT INTO presupuesto_rubros (organizacion_id, anio, rubro, presupuestado, ejecutado)"
             " VALUES (?,?,?,?,?)", (demo_id, anio, rubro, pres, ejec))
 
     pedidos = [
@@ -172,5 +264,5 @@ def _sembrar(db):
     ]
     for cliente, fecha, estado, total, notas in pedidos:
         db.execute(
-            "INSERT INTO pedidos (usuario_id, cliente, fecha, estado, total, notas)"
+            "INSERT INTO pedidos (organizacion_id, cliente, fecha, estado, total, notas)"
             " VALUES (?,?,?,?,?,?)", (demo_id, cliente, fecha, estado, total, notas))

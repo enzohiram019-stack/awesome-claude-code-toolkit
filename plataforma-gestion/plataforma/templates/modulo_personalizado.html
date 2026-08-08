@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block encabezado %}<h1>{{ modulo.icono }} {{ modulo.nombre }}</h1>{% endblock %}
+{% block contenido %}
+{% if modulo.descripcion %}<p style="color:var(--texto-2)">{{ modulo.descripcion }}</p>{% endif %}
+{% if artifact %}
+<div class="tarjeta">
+  <iframe class="artifact-frame" style="min-height:640px" sandbox="allow-scripts allow-forms"
+          src="{{ url_for('artifacts.ver', modulo_id=modulo.id) }}"
+          title="{{ artifact.titulo }}"></iframe>
+</div>
+{% else %}
+<div class="tarjeta" style="text-align:center;padding:48px">
+  <div style="font-size:40px">🧩</div>
+  <h2>Este módulo todavía no tiene contenido</h2>
+  <p style="color:var(--texto-2)">El administrador debe asignarle un artifact.</p>
+  {% if usuario.rol == 'admin' %}
+  <a class="boton" href="{{ url_for('admin.artifact_editor', modulo_id=modulo.id) }}">Asignar artifact ahora</a>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block encabezado %}<h1>🧩 Artifact de: {{ modulo.icono }} {{ modulo.nombre }}</h1>{% endblock %}
+{% block contenido %}
+<form method="post">
+  <div class="tarjeta">
+    <div class="campo">
+      <label>Título del artifact</label>
+      <input type="text" name="titulo" value="{{ artifact.titulo if artifact else '' }}"
+             placeholder="Ej.: Calculadora de márgenes">
+    </div>
+    <div class="campo">
+      <label>Código (HTML + CSS + JavaScript en un solo documento)</label>
+      <textarea class="editor-codigo" name="codigo" spellcheck="false"
+                placeholder="&lt;!doctype html&gt;
+&lt;html&gt;
+&lt;body&gt;
+  &lt;h2&gt;Mi herramienta&lt;/h2&gt;
+  &lt;script&gt;
+    // Tu lógica acá
+  &lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;">{{ artifact.codigo if artifact else '' }}</textarea>
+    </div>
+    <p style="color:var(--texto-3);font-size:12px">
+      El código se ejecuta en un iframe con <code>sandbox="allow-scripts allow-forms"</code>:
+      puede usar JavaScript propio, pero no puede acceder a la sesión, a los datos de la
+      plataforma ni hacer peticiones a servicios externos. Pegá acá el código de un
+      artifact (por ejemplo, generado con Claude) y guardá.
+    </p>
+  </div>
+  <button class="boton" type="submit">Guardar artifact</button>
+  {% if artifact %}
+  <button class="boton secundario" type="submit" name="accion" value="borrar"
+          onclick="return confirm('¿Quitar el artifact de este módulo?')">Quitar del módulo</button>
+  {% endif %}
+  <a class="boton secundario" href="{{ url_for('admin.artifacts') }}">Volver</a>
+</form>
+
+{% if artifact %}
+<div class="tarjeta">
+  <h2 style="margin-top:0;font-size:16px">Vista previa (así lo ven los usuarios)</h2>
+  <iframe class="artifact-frame" sandbox="allow-scripts allow-forms"
+          src="{{ url_for('artifacts.ver', modulo_id=modulo.id) }}"
+          title="Vista previa del artifact"></iframe>
+</div>
+{% endif %}
+{% endblock %}

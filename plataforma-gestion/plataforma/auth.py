@@ -7,7 +7,7 @@ from flask import (Blueprint, current_app, flash, g, redirect, render_template,
 from werkzeug.security import check_password_hash
 
 from .db import get_db
-from .registry import catalogo
+from .registry import catalogo_completo
 
 bp = Blueprint("auth", __name__)
 
@@ -25,8 +25,11 @@ def cargar_usuario():
     if usuario_id is None:
         return
     fila = get_db().execute(
-        "SELECT u.*, p.nombre AS plan_nombre FROM usuarios u"
-        " LEFT JOIN planes p ON p.id = u.plan_id WHERE u.id = ? AND u.activo = 1",
+        "SELECT u.*, p.nombre AS plan_nombre, o.nombre AS organizacion_nombre"
+        " FROM usuarios u"
+        " LEFT JOIN planes p ON p.id = u.plan_id"
+        " LEFT JOIN organizaciones o ON o.id = u.organizacion_id"
+        " WHERE u.id = ? AND u.activo = 1",
         (usuario_id,)).fetchone()
     if fila is None:
         session.clear()
@@ -37,7 +40,7 @@ def cargar_usuario():
 
 def _modulos_permitidos(usuario):
     """Módulos del plan, más excepciones concedidas, menos excepciones revocadas."""
-    indice = catalogo(current_app)["indice"]
+    indice = catalogo_completo(current_app)["indice"]
     if usuario["rol"] == "admin":
         return set(indice)
     db = get_db()
@@ -94,6 +97,7 @@ def modulo_requerido(modulo_id):
 def login():
     if g.usuario is not None:
         return redirect(url_for("inicio"))
+    email_previo = ""
     if request.method == "POST":
         email = request.form.get("email", "").strip().lower()
         clave = request.form.get("password", "")
@@ -104,8 +108,11 @@ def login():
             session["usuario_id"] = fila["id"]
             destino = request.args.get("siguiente") or url_for("inicio")
             return redirect(destino)
-        flash("Correo o contraseña incorrectos.")
-    return render_template("login.html")
+        # Login fallido: se conserva el correo cargado y solo se pide de nuevo
+        # la contraseña.
+        email_previo = email
+        flash("Contraseña incorrecta. Volvé a intentarlo.")
+    return render_template("login.html", email_previo=email_previo)
 
 
 @bp.route("/logout")

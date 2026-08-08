@@ -3,7 +3,7 @@
 from flask import Blueprint, flash, g, redirect, render_template, request, url_for
 
 from plataforma.auth import modulo_requerido
-from plataforma.db import get_db
+from plataforma.db import auditar, get_db
 
 MODULO = {
     "nombre": "Gestión de pedidos",
@@ -23,7 +23,7 @@ bp = Blueprint("logistica_pedidos", __name__, template_folder="templates")
 @modulo_requerido("logistica.pedidos")
 def index():
     db = get_db()
-    uid = g.usuario["id"]
+    uid = g.usuario["organizacion_id"]
 
     if request.method == "POST":
         cliente = request.form.get("cliente", "").strip()
@@ -31,9 +31,10 @@ def index():
         total = request.form.get("total", type=int) or 0
         if cliente and fecha:
             db.execute(
-                "INSERT INTO pedidos (usuario_id, cliente, fecha, total, notas)"
+                "INSERT INTO pedidos (organizacion_id, cliente, fecha, total, notas)"
                 " VALUES (?,?,?,?,?)",
                 (uid, cliente, fecha, total, request.form.get("notas", "").strip()))
+            auditar("Pedido creado", f"{cliente} por Gs. {total:,}".replace(",", "."))
             db.commit()
             flash("Pedido creado.")
         else:
@@ -41,7 +42,7 @@ def index():
         return redirect(url_for("logistica_pedidos.index"))
 
     pedidos = db.execute(
-        "SELECT * FROM pedidos WHERE usuario_id=?"
+        "SELECT * FROM pedidos WHERE organizacion_id=?"
         " ORDER BY CASE estado WHEN 'nuevo' THEN 0 WHEN 'preparacion' THEN 1"
         "          WHEN 'enviado' THEN 2 ELSE 3 END, fecha DESC", (uid,)).fetchall()
     return render_template("pedidos.html", pedidos=pedidos, etiquetas=ETIQUETAS,
@@ -52,11 +53,12 @@ def index():
 @modulo_requerido("logistica.pedidos")
 def avanzar(pedido_id):
     db = get_db()
-    fila = db.execute("SELECT estado FROM pedidos WHERE id=? AND usuario_id=?",
-                      (pedido_id, g.usuario["id"])).fetchone()
+    fila = db.execute("SELECT estado FROM pedidos WHERE id=? AND organizacion_id=?",
+                      (pedido_id, g.usuario["organizacion_id"])).fetchone()
     if fila and fila["estado"] != "entregado":
         siguiente = ESTADOS[ESTADOS.index(fila["estado"]) + 1]
-        db.execute("UPDATE pedidos SET estado=? WHERE id=? AND usuario_id=?",
-                   (siguiente, pedido_id, g.usuario["id"]))
+        db.execute("UPDATE pedidos SET estado=? WHERE id=? AND organizacion_id=?",
+                   (siguiente, pedido_id, g.usuario["organizacion_id"]))
+        auditar("Pedido avanzado", f"pedido {pedido_id} → {siguiente}")
         db.commit()
     return redirect(url_for("logistica_pedidos.index"))
